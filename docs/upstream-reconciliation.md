@@ -30,7 +30,18 @@ The baseline is deliberately an upstream SHA rather than a merge base. Selective
 
 This split is intentional: detection is automated; adoption remains explicit.
 
-## Current reconciliation (2026-11-19)
+## Current reconciliation (2026-11-30)
+
+Reviewed through upstream `e75bdab0e9a6d36d075d4b7581bae3703af1c111` (`develop`), starting from `7e9d6f03b96381355a3b9b1130319f548a4fb9e9`. The opencode skill `.opencode/skills/upstream-sync` describes how to repeat this.
+
+| Upstream PR / commit | Disposition | Scope |
+| --- | --- | --- |
+| #1224, 6a3a6645 | adopted as snapshot | Public Suffix List refreshed once from `upstream/develop` |
+| #1215, bd1964cc | skipped | External non-Git password repo support: builds on reverted #1168; fork is Git-only |
+| #1217, #1218, #1219, #1221, #1226, #1228, #1229 | skipped | Dependency/build bumps (Gradle, AGP, Spotless, androidx, R8) owned by Renovate |
+| #1220, #1225 | skipped | CodeQL GitHub Action bumps owned by Renovate |
+
+## Previous reconciliation (2026-11-19)
 
 Reviewed through upstream `7e9d6f03b96381355a3b9b1130319f548a4fb9e9` (`develop`), starting from `5f320126e14b9324db7a84f33e48fa9fdbdc30ca`. The opencode skill `.opencode/skills/upstream-sync` describes how to repeat this.
 
