@@ -222,7 +222,9 @@ class OpenPgpApiBackend internal constructor(private val executor: OpenPgpApiExe
     val metadata = call.result.getParcelableExtra<OpenPgpMetadata>(OpenPgpApi.RESULT_METADATA)
     val expectedSize = metadata?.originalSize
     if (expectedSize != null && expectedSize >= 0 && expectedSize != call.output.size.toLong()) {
-      throw OpenPgpProviderException("OpenPGP provider returned incomplete or inconsistent plaintext")
+      throw OpenPgpProviderException(
+        "OpenPGP provider returned incomplete or inconsistent plaintext"
+      )
     }
     // This backend decrypts password entries and passkey records, neither of which can use an
     // empty plaintext. Providers that omit size metadata must still return a non-empty payload.

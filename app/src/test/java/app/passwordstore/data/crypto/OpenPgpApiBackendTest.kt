@@ -59,8 +59,9 @@ class OpenPgpApiBackendTest {
   fun `decrypt rejects inconsistent size metadata and wipes output`(): Unit = runBlocking {
     for (reportedSize in listOf(0L, 2L, 4L)) {
       val plaintext = byteArrayOf(1, 2, 3)
-      val executor =
-        FakeExecutor { _, _, _, _ -> OpenPgpApiCall(successWithSize(reportedSize), plaintext) }
+      val executor = FakeExecutor { _, _, _, _ ->
+        OpenPgpApiCall(successWithSize(reportedSize), plaintext)
+      }
 
       val operation = OpenPgpApiBackend(executor).decrypt("provider", byteArrayOf(9))
 
@@ -73,7 +74,9 @@ class OpenPgpApiBackendTest {
 
   @Test
   fun `decrypt accepts unknown size metadata`(): Unit = runBlocking {
-    val executor = FakeExecutor { _, _, _, _ -> OpenPgpApiCall(successWithSize(-1), byteArrayOf(1)) }
+    val executor = FakeExecutor { _, _, _, _ ->
+      OpenPgpApiCall(successWithSize(-1), byteArrayOf(1))
+    }
 
     val operation = OpenPgpApiBackend(executor).decrypt("provider", byteArrayOf(9))
 
