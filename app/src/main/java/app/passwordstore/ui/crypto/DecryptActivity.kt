@@ -25,7 +25,6 @@ import app.passwordstore.ui.adapters.FieldItemAdapter
 import app.passwordstore.util.crypto.AESEncryption
 import app.passwordstore.util.extensions.enableEdgeToEdgeView
 import app.passwordstore.util.extensions.getString
-import app.passwordstore.util.extensions.snackbar
 import app.passwordstore.util.extensions.toCharArray
 import app.passwordstore.util.extensions.unsafeLazy
 import app.passwordstore.util.extensions.viewBinding
@@ -107,19 +106,27 @@ class DecryptActivity : BasePGPActivity() {
         }
         OpenPgpApiBackend.OperationResult.Cancelled -> finish()
         is OpenPgpApiBackend.OperationResult.UserInteractionRequired ->
-          snackbar(message = getString(R.string.openpgp_provider_interaction_failed))
+          showProviderDecryptionError(getString(R.string.openpgp_provider_interaction_failed))
         is OpenPgpApiBackend.OperationResult.Failure ->
-          snackbar(
-            message =
-              getString(
-                R.string.openpgp_provider_operation_failed,
-                result.error.message ?: getString(R.string.error),
-              )
+          showProviderDecryptionError(
+            getString(
+              R.string.openpgp_provider_operation_failed,
+              result.error.message ?: getString(R.string.error),
+            )
           )
       }
     } finally {
       ciphertext.wipe()
     }
+  }
+
+  private fun showProviderDecryptionError(message: String) {
+    if (isFinishing || isDestroyed) return
+    MaterialAlertDialogBuilder(this)
+      .setMessage(message)
+      .setPositiveButton(android.R.string.ok) { _, _ -> finish() }
+      .setOnDismissListener { finish() }
+      .show()
   }
 
   override suspend fun decryptWithPassphrase(
