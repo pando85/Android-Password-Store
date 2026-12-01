@@ -107,19 +107,27 @@ class DecryptActivity : BasePGPActivity() {
         }
         OpenPgpApiBackend.OperationResult.Cancelled -> finish()
         is OpenPgpApiBackend.OperationResult.UserInteractionRequired ->
-          snackbar(message = getString(R.string.openpgp_provider_interaction_failed))
+          showProviderDecryptionError(getString(R.string.openpgp_provider_interaction_failed))
         is OpenPgpApiBackend.OperationResult.Failure ->
-          snackbar(
-            message =
-              getString(
-                R.string.openpgp_provider_operation_failed,
-                result.error.message ?: getString(R.string.error),
-              )
+          showProviderDecryptionError(
+            getString(
+              R.string.openpgp_provider_operation_failed,
+              result.error.message ?: getString(R.string.error),
+            )
           )
       }
     } finally {
       ciphertext.wipe()
     }
+  }
+
+  private fun showProviderDecryptionError(message: String) {
+    if (isFinishing || isDestroyed) return
+    MaterialAlertDialogBuilder(this)
+      .setMessage(message)
+      .setPositiveButton(android.R.string.ok) { _, _ -> finish() }
+      .setOnDismissListener { finish() }
+      .show()
   }
 
   override suspend fun decryptWithPassphrase(

@@ -17,10 +17,13 @@ import java.util.concurrent.CancellationException
 import javax.inject.Inject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.openintents.openpgp.IOpenPgpService2
 import org.openintents.openpgp.OpenPgpError
+import org.openintents.openpgp.OpenPgpMetadata
 import org.openintents.openpgp.util.OpenPgpApi
 import org.openintents.openpgp.util.OpenPgpServiceConnection
 
@@ -87,6 +90,7 @@ class OpenPgpApiBackend internal constructor(private val executor: OpenPgpApiExe
       maxOutputBytes = maxOutputBytes,
       interactionHandler = interactionHandler,
     ) { call ->
+      validateDecryptedOutput(call)
       call.output
     }
 
@@ -141,7 +145,11 @@ class OpenPgpApiBackend internal constructor(private val executor: OpenPgpApiExe
     repeat(MAX_INTERACTION_ROUNDS) {
       val call =
         try {
-          executor.execute(providerPackage, request, input, maxOutputBytes)
+          // Coordinate every IPC round across backend instances, not the user interaction
+          // that may follow it. The API client and its output stream are transaction-scoped.
+          transactionMutex.withLock {
+            executor.execute(providerPackage, request, input, maxOutputBytes)
+          }
         } catch (error: CancellationException) {
           throw error
         } catch (error: Throwable) {
@@ -209,7 +217,22 @@ class OpenPgpApiBackend internal constructor(private val executor: OpenPgpApiExe
     )
   }
 
+  private fun validateDecryptedOutput(call: OpenPgpApiCall) {
+    @Suppress("DEPRECATION")
+    val metadata = call.result.getParcelableExtra<OpenPgpMetadata>(OpenPgpApi.RESULT_METADATA)
+    val expectedSize = metadata?.originalSize
+    if (expectedSize != null && expectedSize >= 0 && expectedSize != call.output.size.toLong()) {
+      throw OpenPgpProviderException("OpenPGP provider returned incomplete or inconsistent plaintext")
+    }
+    // This backend decrypts password entries and passkey records, neither of which can use an
+    // empty plaintext. Providers that omit size metadata must still return a non-empty payload.
+    if (call.output.isEmpty()) {
+      throw OpenPgpProviderException("OpenPGP provider returned no decrypted content")
+    }
+  }
+
   companion object {
+    private val transactionMutex = Mutex()
     const val DEFAULT_MAX_DECRYPT_OUTPUT_BYTES = 16 * 1024 * 1024L
     private const val MAX_PUBLIC_KEY_OUTPUT_BYTES = 1024 * 1024L
     private const val MAX_METADATA_OUTPUT_BYTES = 64 * 1024L
