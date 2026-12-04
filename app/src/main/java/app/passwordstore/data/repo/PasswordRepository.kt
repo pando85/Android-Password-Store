@@ -118,9 +118,7 @@ object PasswordRepository {
     repository = null
   }
 
-  fun getRepositoryDirectory(): File {
-    return File(filesDir.toString(), "/store")
-  }
+  fun getRepositoryDirectory(): File = filesDir.resolve("store")
 
   /* referencePath: /a/b/c
    * /a/b/c/d/e/dir -> /d/e/dir
