@@ -40,8 +40,8 @@ class PinDialog : DialogFragment() {
     val descriptionText = requireArguments().getString(DESCRIPTION_TEXT_EXTRA)
     binding.descriptionText.setText(descriptionText)
 
-    builder.setPositiveButton(android.R.string.ok) { _, _ -> setPinAndDismiss() }
-    builder.setNegativeButton(android.R.string.cancel) { dialog, _ -> dialog.cancel() }
+    builder.setPositiveButton(android.R.string.ok, null)
+    builder.setNegativeButton(R.string.dialog_cancel) { d, _ -> d.cancel() }
 
     val dialog = builder.create()
     dialog.setCanceledOnTouchOutside(false)
@@ -51,7 +51,10 @@ class PinDialog : DialogFragment() {
       if (isError) {
         binding.pinField.error = getString(R.string.pin_entry_wrong_input)
       }
-      dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+      dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+        isEnabled = false
+        setOnClickListener { setPinAndDismiss() }
+      }
       binding.pinEditText.apply {
         doOnTextChanged { s, _, _, _ ->
           s?.let {
@@ -65,7 +68,7 @@ class PinDialog : DialogFragment() {
             setPinAndDismiss()
             return@setOnKeyListener true
           }
-          keyCode == KeyEvent.KEYCODE_BACK
+          false
         }
       }
     }
