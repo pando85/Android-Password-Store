@@ -55,7 +55,9 @@ class FolderCreationDialogFragment : DialogFragment() {
         isEnabled = false
         setOnClickListener {
           createDirectory(
-            requireArguments().getString(CURRENT_DIR_EXTRA) ?: throw NullPointerException()
+            requireNotNull(requireArguments().getString(CURRENT_DIR_EXTRA)) {
+              "CURRENT_DIR_EXTRA is required"
+            }
           )
         }
       }
@@ -70,7 +72,9 @@ class FolderCreationDialogFragment : DialogFragment() {
         setOnKeyListener { _, keyCode, _ ->
           if (keyCode == KeyEvent.KEYCODE_ENTER && nameLength > 0) {
             createDirectory(
-              requireArguments().getString(CURRENT_DIR_EXTRA) ?: throw NullPointerException()
+              requireNotNull(requireArguments().getString(CURRENT_DIR_EXTRA)) {
+                "CURRENT_DIR_EXTRA is required"
+              }
             )
             return@setOnKeyListener true // return true to consume Enter
           }
