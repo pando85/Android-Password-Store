@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-07
+
 ### Added
 
 - PGP key look-up now supports user ID substring match and partial email matching
@@ -17,6 +19,17 @@ All notable changes to this project will be documented in this file
 - Updated Spanish translation
 - Refreshed Public Suffix List for autofill domain matching
 - Dialogs now respond to Enter key for confirmation
+
+### Fixed
+
+- Hardened external OpenPGP provider transactions and decrypted output handling
+- compileSdkVersion and extension set for Compose 1.13.0 compatibility
+
+### Fork infrastructure
+
+- Updated dependencies: Gradle 9.9.3, Android Gradle Plugin 9.5.3, R8 9.5.34, and GitHub Actions
+- CI now installs Android SDK Platform 37.1
+- Upstream reconciliation (2026-12-07)
 
 ## [1.28.1] - 2026-11-13
 
