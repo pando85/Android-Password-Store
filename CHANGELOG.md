@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file
 
 ## [Unreleased]
 
+### Added
+
+- PGP key look-up now supports user ID substring match and partial email matching
+
 ### Changed
 
 - PGP crypto operations now run on dedicated threads for better app responsiveness
@@ -12,6 +16,7 @@ All notable changes to this project will be documented in this file
 - Git error messages are now translatable
 - Updated Spanish translation
 - Refreshed Public Suffix List for autofill domain matching
+- Dialogs now respond to Enter key for confirmation
 
 ## [1.28.1] - 2026-11-13
 
