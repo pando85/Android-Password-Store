@@ -6,6 +6,7 @@ package app.passwordstore.ui.dialogs
 
 import android.app.Dialog
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.appcompat.app.AlertDialog
@@ -21,10 +22,7 @@ import app.passwordstore.ui.pgp.PGPKeyListActivity
 import app.passwordstore.util.extensions.commitChange
 import app.passwordstore.util.extensions.isInsideRepository
 import app.passwordstore.util.extensions.unsafeLazy
-import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import java.io.File
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -34,16 +32,25 @@ class FolderCreationDialogFragment : DialogFragment() {
   private val binding by unsafeLazy { FolderDialogFragmentBinding.inflate(layoutInflater) }
   private lateinit var newFolder: File
 
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    isCancelable = false // disable tapping BACK / fragment cancel
+  }
+
   override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
     val builder = MaterialAlertDialogBuilder(requireContext())
-    builder.setTitle(R.string.title_create_folder)
     builder.setView(binding.root)
+    builder.setTitle(R.string.title_create_folder)
     builder.setPositiveButton(getString(R.string.button_create), null)
     builder.setNegativeButton(getString(android.R.string.cancel)) { _, _ -> dismiss() }
     binding.setGpgKey.isVisible = requireArguments().getBoolean(SET_GPG_KEY_EXTRA)
+
     val dialog = builder.create()
+    dialog.setCanceledOnTouchOutside(false)
     dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+
     dialog.setOnShowListener {
+      var nameLength = 0
       dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
         isEnabled = false
         setOnClickListener {
@@ -52,8 +59,23 @@ class FolderCreationDialogFragment : DialogFragment() {
           )
         }
       }
-      binding.folderNameText.doOnTextChanged { s, _, _, _ ->
-        s?.let { dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = it.length > 0 }
+      binding.folderNameText.apply {
+        doOnTextChanged { s, _, _, _ ->
+          s?.let {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = it.length > 0
+            nameLength = it.length
+          }
+          binding.folderNameContainer.error = null
+        }
+        setOnKeyListener { _, keyCode, _ ->
+          if (keyCode == KeyEvent.KEYCODE_ENTER && nameLength > 0) {
+            createDirectory(
+              requireArguments().getString(CURRENT_DIR_EXTRA) ?: throw NullPointerException()
+            )
+            return@setOnKeyListener true // return true to consume Enter
+          }
+          false
+        }
       }
     }
     return dialog
@@ -81,11 +103,8 @@ class FolderCreationDialogFragment : DialogFragment() {
     }
 
   private fun createDirectory(currentDir: String) {
-    val dialog = requireDialog()
-    val folderNameView = dialog.findViewById<TextInputEditText>(R.id.folder_name_text)
-    val folderNameViewContainer = dialog.findViewById<TextInputLayout>(R.id.folder_name_container)
-    newFolder = File("$currentDir/${folderNameView.text}")
-    folderNameViewContainer.error =
+    newFolder = File("$currentDir/${binding.folderNameText.text}")
+    binding.folderNameContainer.error =
       when {
         !newFolder.isInsideRepository() ->
           getString(R.string.message_error_destination_outside_repo)
@@ -93,9 +112,9 @@ class FolderCreationDialogFragment : DialogFragment() {
         newFolder.isDirectory -> getString(R.string.folder_creation_err_folder_exists)
         else -> null
       }
-    if (folderNameViewContainer.error != null) return
+    if (binding.folderNameContainer.error != null) return
     newFolder.mkdirs()
-    if (dialog.findViewById<MaterialCheckBox>(R.id.set_gpg_key).isChecked) {
+    if (binding.setGpgKey.isChecked) {
       gpgKeySelectAction.launch(PGPKeyListActivity.newIntent(requireContext(), keySelection = true))
       return
     }

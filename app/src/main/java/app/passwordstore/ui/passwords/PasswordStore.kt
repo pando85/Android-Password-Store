@@ -134,7 +134,7 @@ class PasswordStore : BaseGitActivity() {
         filesToMove
           .map { File(it) }
           .filter { source -> source.exists() }
-          .map { source -> source to File(target, source.name) }
+          .map { source -> source to target.resolve(source.name) }
           .filter { (source, destination) -> source.canonicalPath != destination.canonicalPath }
       if (moves.isEmpty()) {
         getPasswordFragment()?.dismissActionMode()

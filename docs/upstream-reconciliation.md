@@ -30,7 +30,25 @@ The baseline is deliberately an upstream SHA rather than a merge base. Selective
 
 This split is intentional: detection is automated; adoption remains explicit.
 
-## Current reconciliation (2026-11-30)
+## Current reconciliation (2026-12-07)
+
+Reviewed through upstream `ee8f839c72f0d6ce6728ab09cf51b4448e122db2` (`develop`), starting from `e75bdab0e9a6d36d075d4b7581bae3703af1c111`. The opencode skill `.opencode/skills/upstream-sync` describes how to repeat this.
+
+| Upstream PR / commit | Disposition | Scope |
+| --- | --- | --- |
+| #1231, bf587922 | adopted as snapshot | Public Suffix List refreshed once from `upstream/develop` |
+| #1236, 6944d497 | adopted | PGP key look-up by user ID substring and partial email matching (`substr`, `*substr`, `@email_substr`) |
+| #1237, 340c6354 | already solved | Deprecated `javaClass` property reference; fork already uses `::class.java` |
+| #1243, 24eee192 | adopted | Lint fixes: `@Suppress("RawDispatchersUse")` on `PublicSuffixList`, `InvalidPackage` and `UnknownNullness` lint disables (already present in fork). `CallingAppInfoExtensions.kt` skipped (not present in fork) |
+| #1244, 60c98351 | adopted/adapted | File usage and view inflating refactorings: `File()` constructors replaced with `.resolve()`, view binding in `FolderCreationDialogFragment.createDirectory()` and `CredentialFinder`, removed unused imports and `@SuppressLint`. `RepoVisibilityFragment.kt` skipped (not present in fork). `PasswordRepository.getRepositoryDirectory()` simplified (fork has no `PREF_SHARED_REPO`). `PasswordStore.kt` move logic kept fork's batch approach |
+| #1246, ee8f839c | adopted/adapted | Dialog refactorings: Enter key handling in `PinDialog`, `FolderCreationDialogFragment`, `TextInputDialog`, `CredentialFinder`. `PinDialog` positive button deferred to `onShowListener`. Back key no longer consumed. Fork's `wipe()` and `CLEAR_ON_DISMISS_TEXT_EXTRA` features preserved |
+| #1232, d0895fdd | skipped | BOM for kotlinx-serialization and coroutines deps: owned by Renovate |
+| #1238, 8b12ae0a | skipped | Kotlin and compose version bumps: owned by Renovate |
+| #1239, af69c91a | skipped | Compose BOM to v2026.12.00: owned by Renovate |
+| #1240, e0a0b816 | skipped | KSP to v2.3.15: owned by Renovate |
+| #1241, 7500ad79 | skipped | Hilt to v2.61: owned by Renovate |
+
+## Previous reconciliation (2026-11-30)
 
 Reviewed through upstream `e75bdab0e9a6d36d075d4b7581bae3703af1c111` (`develop`), starting from `7e9d6f03b96381355a3b9b1130319f548a4fb9e9`. The opencode skill `.opencode/skills/upstream-sync` describes how to repeat this.
 
