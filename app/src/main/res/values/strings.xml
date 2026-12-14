@@ -397,7 +397,7 @@
   <string name="git_local_network_permission_skip">Skip</string>
   <string name="git_local_network_permission_grant">Grant permission</string>
   <string name="git_url_not_set_error">Git URL is not set.</string>
-  <string name="git_operation_running">Running git operation…</string>
+  <string name="git_operation_running">Running Git operation…</string>
   <string name="git_foreground_channel">Git transfers</string>
   <string name="git_foreground_title">Git sync in progress</string>
   <string name="git_foreground_description">Keeping the connection active during hardware key authentication</string>
@@ -426,7 +426,7 @@
   <!-- SSH port validation -->
   <string name="ssh_scheme_needed_title">Potentially incorrect URL</string>
   <string name="git_scheme_disallowed_title">Using the git:// protocol is discouraged</string>
-  <string name="git_scheme_disallowed_message">The git protocol provided by git-daemon performs no transport encryption and is unsuitable for secure operations.</string>
+  <string name="git_scheme_disallowed_message">The Git protocol provided by the Git daemon offers no transport encryption and is unsuitable for secure operation.</string>
 
   <!-- Proxy configuration activity -->
   <string name="activity_proxy_label">Proxy settings</string>

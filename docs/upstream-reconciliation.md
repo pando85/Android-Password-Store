@@ -30,7 +30,25 @@ The baseline is deliberately an upstream SHA rather than a merge base. Selective
 
 This split is intentional: detection is automated; adoption remains explicit.
 
-## Current reconciliation (2026-12-07)
+## Current reconciliation (2026-12-14)
+
+Reviewed through upstream `8abd76be744133b859fa0123d6c323c91692b55c` (`develop`), starting from `ee8f839c72f0d6ce6728ab09cf51b4448e122db2`. The opencode skill `.opencode/skills/upstream-sync` describes how to repeat this.
+
+| Upstream PR / commit | Disposition | Scope |
+| --- | --- | --- |
+| #1247, da361051 | adopted as snapshot | Public Suffix List refreshed once from `upstream/develop` |
+| #1248, 2cd5fa83 | adopted | Robustness improvements: `requireNotNull` replaces `?: throw NullPointerException()` in `FolderCreationDialogFragment`; `AtomicBoolean` guards prevent double-resume on coroutine continuations in `CredentialFinder` and `SshjSessionFactory`; `firstOrNull()` with length check replaces unsafe `first()` in `PGPIdentifier` and `PGPKeyManager` |
+| #1253, 18b8fe3f | adopted/adapted | Local network connection probe shows an indefinite snackbar while connecting, dismissed on completion. Fork's `.use {}` socket auto-close pattern preserved. String capitalisation ("Git" vs "git") and wording improvements in `values/strings.xml` and `values-de/strings.xml` |
+| #1259, 8abd76be | skipped | mlkem768x25519-sha256 PQC key exchange for SSH: requires sshj 0.50.0 which is a dependency bump owned by Renovate |
+| #1250, ed0451a9 | skipped | R8 to v9.6.0: owned by Renovate |
+| #1251, 318b1b63 | skipped | R8 to v9.6.1: owned by Renovate |
+| #1252, c27dbffc | skipped | Develocity plugin to v4.6.2: owned by Renovate |
+| #1255, 5332cfcf | skipped | CodeQL Action to v4.39.6: owned by Renovate |
+| #1256, 8ea7145c | skipped | sshj to v0.50.0: owned by Renovate |
+| #1257, d926d3a7 | skipped | Gradle to v9.9.4: owned by Renovate |
+| #1258, ab13e1c7 | skipped | gradle/actions digest: owned by Renovate |
+
+## Previous reconciliation (2026-12-07)
 
 Reviewed through upstream `ee8f839c72f0d6ce6728ab09cf51b4448e122db2` (`develop`), starting from `e75bdab0e9a6d36d075d4b7581bae3703af1c111`. The opencode skill `.opencode/skills/upstream-sync` describes how to repeat this.
 

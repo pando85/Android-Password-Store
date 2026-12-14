@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file
 
 ## [Unreleased]
 
+### Changed
+
+- Running Git operations now shows a progress indicator while probing the server on the local network
+- Refreshed Public Suffix List for autofill domain matching
+
+### Fixed
+
+- Prevented potential crashes from double-resume in credential and host key dialogs
+
 ## [1.29.0] - 2026-12-07
 
 ### Added
