@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-14
+
 ### Changed
 
 - Running Git operations now shows a progress indicator while probing the server on the local network
@@ -12,6 +14,11 @@ All notable changes to this project will be documented in this file
 ### Fixed
 
 - Prevented potential crashes from double-resume in credential and host key dialogs
+
+### Fork infrastructure
+
+- Upstream reconciliation (2026-12-14)
+- Updated dependencies: Gradle 9.9.4, R8 9.6.1, Develocity plugin 4.6.2, CodeQL action 4.39.6
 
 ## [1.29.0] - 2026-12-07
 
