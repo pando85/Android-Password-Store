@@ -29,6 +29,7 @@ import app.passwordstore.data.repo.PasswordRepository
 import app.passwordstore.injection.prefs.PGPPassphrases
 import app.passwordstore.injection.prefs.SettingsPreferences
 import app.passwordstore.injection.prefs.UnlockPins
+import app.passwordstore.obscure.ObscureStore
 import app.passwordstore.ui.dialogs.PasswordDialog
 import app.passwordstore.ui.pgp.PGPKeyListActivity
 import app.passwordstore.util.auth.BiometricAuthenticator
@@ -142,7 +143,7 @@ open class BasePGPActivity : AppCompatActivity() {
         lifecycleScope.launch {
           withContext(dispatcherProvider.io()) {
             val gpgIdentifierFile = gpgIdDir.resolve(".gpg-id")
-            gpgIdentifierFile.writeText(selectedKeyId + "\n")
+            ObscureStore.writeGpgId(gpgIdentifierFile, selectedKeyId)
             PasswordRepository.getRelativePath(gpgIdDir.absolutePath, repoRoot.absolutePath).let {
               commitChange(getString(R.string.git_commit_gpg_id, if (it.isEmpty()) "/" else it))
             }

@@ -150,6 +150,7 @@ constructor(
       val keyIds =
         when (identifier) {
           is PGPIdentifier.KeyId -> longArrayOf(identifier.id)
+          is PGPIdentifier.Fingerprint -> longArrayOf(identifier.keyId())
           is PGPIdentifier.UserId -> {
             when (
               val resolved =
@@ -213,6 +214,14 @@ constructor(
                   SecurityException("Provider certificate does not match requested key ID")
                 )
               }
+              if (
+                identifier is PGPIdentifier.Fingerprint &&
+                  KeyUtils.tryGetFingerprint(certificate) != identifier
+              ) {
+                return OpenPgpApiBackend.OperationResult.Failure(
+                  SecurityException("Provider certificate does not match requested fingerprint")
+                )
+              }
               if (!KeyUtils.isKeyUsable(certificate)) {
                 return OpenPgpApiBackend.OperationResult.Failure(
                   IllegalArgumentException("Provider returned an unusable OpenPGP certificate")
@@ -249,10 +258,10 @@ constructor(
   }
 
   private fun deduplicate(keys: List<PGPKey>): List<PGPKey> {
-    val seenPrimaryKeyIds = mutableSetOf<Long>()
+    val seenFingerprints = mutableSetOf<PGPIdentifier.Fingerprint>()
     return keys.filter { key ->
       val certificate = KeyUtils.tryParseCertificateOrKey(key) ?: return@filter false
-      seenPrimaryKeyIds.add(KeyUtils.tryGetKeyId(certificate).id)
+      seenFingerprints.add(KeyUtils.tryGetFingerprint(certificate))
     }
   }
 

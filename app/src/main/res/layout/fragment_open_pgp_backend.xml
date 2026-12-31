@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  ~ Copyright © 2014-2026 The Android Password Store Authors. All Rights Reserved.
+  ~ SPDX-License-Identifier: GPL-3.0-only
+  -->
+
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:app="http://schemas.android.com/apk/res-auto"
+  android:layout_width="match_parent"
+  android:layout_height="match_parent"
+  android:background="?android:attr/colorBackground">
+
+  <androidx.constraintlayout.widget.ConstraintLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingBottom="32dp">
+
+    <androidx.appcompat.widget.AppCompatImageView
+      android:id="@+id/app_icon"
+      android:layout_width="64dp"
+      android:layout_height="64dp"
+      android:layout_marginStart="32dp"
+      android:layout_marginTop="@dimen/onboarding_icon_margin_top"
+      android:contentDescription="@string/app_icon_hint"
+      android:src="@mipmap/ic_launcher"
+      app:layout_constraintStart_toStartOf="parent"
+      app:layout_constraintTop_toTopOf="parent" />
+
+    <androidx.appcompat.widget.AppCompatTextView
+      android:id="@+id/app_name"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginStart="@dimen/fab_compat_margin"
+      android:layout_marginEnd="@dimen/fab_compat_margin"
+      android:text="@string/app_name"
+      android:textAppearance="?attr/textAppearanceTitleLarge"
+      android:textStyle="bold"
+      app:layout_constraintBottom_toBottomOf="@id/app_icon"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintStart_toEndOf="@id/app_icon"
+      app:layout_constraintTop_toTopOf="@id/app_icon" />
+
+    <TextView
+      android:id="@+id/backend_title"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="48dp"
+      android:layout_marginEnd="@dimen/fab_compat_margin"
+      android:text="@string/openpgp_setup_title"
+      android:textAppearance="?attr/textAppearanceHeadlineSmall"
+      android:textStyle="bold"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintStart_toStartOf="@id/app_icon"
+      app:layout_constraintTop_toBottomOf="@id/app_icon" />
+
+    <TextView
+      android:id="@+id/backend_message"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="@dimen/onboarding_desc_margin_top"
+      android:layout_marginEnd="16dp"
+      android:text="@string/openpgp_setup_message"
+      android:textAppearance="?attr/textAppearanceTitleSmall"
+      app:layout_constraintEnd_toEndOf="parent"
+      app:layout_constraintStart_toStartOf="@id/backend_title"
+      app:layout_constraintTop_toBottomOf="@id/backend_title" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/use_internal"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="32dp"
+      android:text="@string/openpgp_setup_internal"
+      app:layout_constraintEnd_toEndOf="@id/backend_message"
+      app:layout_constraintStart_toStartOf="@id/backend_message"
+      app:layout_constraintTop_toBottomOf="@id/backend_message" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/choose_external"
+      style="?attr/materialButtonOutlinedStyle"
+      android:layout_width="0dp"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="12dp"
+      android:text="@string/openpgp_setup_external"
+      app:layout_constraintEnd_toEndOf="@id/use_internal"
+      app:layout_constraintStart_toStartOf="@id/use_internal"
+      app:layout_constraintTop_toBottomOf="@id/use_internal" />
+
+    <com.google.android.material.button.MaterialButton
+      android:id="@+id/configure_later"
+      style="?attr/borderlessButtonStyle"
+      android:layout_width="wrap_content"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="8dp"
+      android:text="@string/openpgp_setup_later"
+      app:layout_constraintEnd_toEndOf="@id/choose_external"
+      app:layout_constraintStart_toStartOf="@id/choose_external"
+      app:layout_constraintTop_toBottomOf="@id/choose_external" />
+
+  </androidx.constraintlayout.widget.ConstraintLayout>
+</ScrollView>

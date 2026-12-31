@@ -20,13 +20,12 @@ import app.passwordstore.data.crypto.OpenPgpApiBackend
 import app.passwordstore.data.passfile.PasswordEntry
 import app.passwordstore.data.password.FieldItem
 import app.passwordstore.databinding.DecryptLayoutBinding
-import app.passwordstore.passsecrets.PassSecretsMapStore
+import app.passwordstore.obscure.ObscureStore
 import app.passwordstore.ui.adapters.FieldItemAdapter
 import app.passwordstore.util.crypto.AESEncryption
 import app.passwordstore.util.extensions.enableEdgeToEdgeView
 import app.passwordstore.util.extensions.getString
 import app.passwordstore.util.extensions.toCharArray
-import app.passwordstore.util.extensions.unsafeLazy
 import app.passwordstore.util.extensions.viewBinding
 import app.passwordstore.util.extensions.wipe
 import app.passwordstore.util.settings.PreferenceKeys
@@ -50,9 +49,9 @@ class DecryptActivity : BasePGPActivity() {
 
   private var itemsAdapter: FieldItemAdapter? = null
   private val binding by viewBinding(DecryptLayoutBinding::inflate)
-  private val passSecretsName by unsafeLazy {
-    PassSecretsMapStore.mappedName(File(fullPath), File(repoPath))
-  }
+  /** The name inside the entry, for obscured identities. Known once it has been decrypted. */
+  private val logicalName: String?
+    get() = ObscureStore.name(File(fullPath), File(repoPath))
 
   // temporarily AES-encrypted password entry
   private var encryptedEntryChars: CharArray? = null // AES encrypted password entry
@@ -62,7 +61,7 @@ class DecryptActivity : BasePGPActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     supportActionBar?.setDisplayHomeAsUpEnabled(true)
-    val displayName = passSecretsName ?: name
+    val displayName = logicalName ?: name
     title = displayName
     with(binding) {
       enableEdgeToEdgeView(root)
@@ -70,7 +69,7 @@ class DecryptActivity : BasePGPActivity() {
       passwordCategory.text = relativeParentPath
       passwordFile.text = displayName
       passwordFile.setOnLongClickListener {
-        copyTextToClipboard(displayName.toCharArray(), isSensitive = false)
+        copyTextToClipboard((logicalName ?: name).toCharArray(), isSensitive = false)
         true
       }
       fab.setOnClickListener { copyPassword() }
@@ -97,6 +96,7 @@ class DecryptActivity : BasePGPActivity() {
             try {
               val entry = passwordEntryFactory.create(plaintextChars)
               encryptedEntryChars = AESEncryption.encrypt(plaintextChars)
+              rememberName(plaintextChars)
               entry.clearExtraChars()
               createPasswordUI(entry)
             } finally {
@@ -119,6 +119,15 @@ class DecryptActivity : BasePGPActivity() {
       }
     } finally {
       ciphertext.wipe()
+    }
+  }
+
+  private fun rememberName(content: CharArray) {
+    ObscureStore.remember(File(fullPath), content, File(repoPath))
+    val known = logicalName ?: return
+    runOnUiThread {
+      title = known
+      binding.passwordFile.text = known
     }
   }
 
@@ -147,6 +156,7 @@ class DecryptActivity : BasePGPActivity() {
       decryptedEntryBytes.wipe()
       val entry = passwordEntryFactory.create(decryptedEntryChars)
       encryptedEntryChars = AESEncryption.encrypt(decryptedEntryChars)
+      rememberName(decryptedEntryChars)
       decryptedEntryChars.wipe()
       entry.clearExtraChars()
       createPasswordUI(entry)
@@ -248,7 +258,7 @@ class DecryptActivity : BasePGPActivity() {
       intent.action = Intent.ACTION_VIEW
       intent.putExtra(EXTRA_FILE_PATH, Paths.get(fullPath).parent.pathString)
       intent.putExtra(EXTRA_REPO_PATH, repoPath)
-      intent.putExtra(PasswordCreationActivity.EXTRA_FILE_NAME, passSecretsName ?: name)
+      intent.putExtra(PasswordCreationActivity.EXTRA_FILE_NAME, logicalName ?: name)
       intent.putExtra(PasswordCreationActivity.EXTRA_PHYSICAL_FILE_NAME, name)
       intent.putExtra(PasswordCreationActivity.EXTRA_ENTRY, encrypted)
       intent.putExtra(PasswordCreationActivity.EXTRA_EDITING, true)
@@ -289,6 +299,8 @@ class DecryptActivity : BasePGPActivity() {
       entry.extraContentChars?.wipe() // not used here
 
       val items = arrayListOf<FieldItem>()
+      val obscuredEntry =
+        File(fullPath).parentFile?.let { ObscureStore.isObscured(it, File(repoPath)) } == true
       if (entry.password?.let { !it.isBlank() } ?: false) {
         items.add(
           FieldItem.createPasswordField(
@@ -318,7 +330,10 @@ class DecryptActivity : BasePGPActivity() {
       }
 
       entry.extraContent.forEach { (key, value) ->
-        if (key != PasswordEntry.EXTRA_CONTENT) {
+        if (
+          key != PasswordEntry.EXTRA_CONTENT &&
+            !(obscuredEntry && key.equals("service", ignoreCase = true))
+        ) {
           if (key.startsWith("*") && key.endsWith("*"))
             items.add(FieldItem.createPasswordField(key.substring(1, key.length - 1).trim(), value))
           else if (

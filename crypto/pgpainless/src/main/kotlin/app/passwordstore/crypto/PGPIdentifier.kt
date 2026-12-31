@@ -35,6 +35,29 @@ public sealed class PGPIdentifier {
     }
   }
 
+  /** A [PGPIdentifier] that represents a complete OpenPGP fingerprint. */
+  public class Fingerprint(value: String) : PGPIdentifier() {
+    public val value: String = value.lowercase(Locale.ENGLISH)
+
+    init {
+      require(this.value.matches("(?:[a-f0-9]{40}|[a-f0-9]{64})".toRegex())) {
+        "Fingerprint must contain 40 or 64 hexadecimal characters"
+      }
+    }
+
+    /** OpenPGP v4 uses the low 64 bits; v6 uses the high 64 bits as its key ID. */
+    public fun keyId(): Long {
+      val keyIdHex = if (value.length == 40) value.takeLast(16) else value.take(16)
+      return keyIdHex.toULong(16).toLong()
+    }
+
+    override fun equals(other: Any?): Boolean = other is Fingerprint && value == other.value
+
+    override fun hashCode(): Int = value.hashCode()
+
+    override fun toString(): String = value
+  }
+
   /**
    * A [PGPIdentifier] that represents the textual name/email combination corresponding to a key.
    * Despite the [email] property in this class, the value is not guaranteed to be a valid email.
@@ -50,7 +73,6 @@ public sealed class PGPIdentifier {
     private const val HEX_32_BIT_COUNT = 32
     private const val HEX_32_BITMASK = 0xffffffffL
     private const val HEX_32_STRING_LENGTH = 8
-    private const val TRUNCATED_FINGERPRINT_LENGTH = 16
 
     /**
      * Attempts to parse an untyped String identifier into a concrete subtype of [PGPIdentifier].
@@ -67,17 +89,13 @@ public sealed class PGPIdentifier {
         return KeyId(keyId.toLong())
       }
 
-      // Match fingerprints:
-      // FF223344556677889900112233445566778899 or 0xFF223344556677889900112233445566778899
+      // Preserve complete v4 (160-bit) and v6 (256-bit) fingerprints. Never silently
+      // truncate a fingerprint into a 64-bit key ID.
       val maybeFingerprint =
-        identifier.removePrefix("0x").trimEnd().takeIf { it.matches("[a-fA-F\\d]{40}".toRegex()) }
-      if (maybeFingerprint != null) {
-        // Truncating to the long key ID is not a security issue since OpenKeychain only
-        // accepts
-        // non-ambiguous key IDs.
-        val keyId = maybeFingerprint.takeLast(TRUNCATED_FINGERPRINT_LENGTH).toULong(HEX_RADIX)
-        return KeyId(keyId.toLong())
-      }
+        identifier.removePrefix("0x").trimEnd().takeIf {
+          it.matches("(?:[a-fA-F\\d]{40}|[a-fA-F\\d]{64})".toRegex())
+        }
+      if (maybeFingerprint != null) return Fingerprint(maybeFingerprint)
 
       // Match User ID: email (preferred) or name
       return splitUserId(identifier)?.let { UserId(it) }

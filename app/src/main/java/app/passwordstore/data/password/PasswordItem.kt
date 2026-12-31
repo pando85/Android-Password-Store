@@ -19,7 +19,6 @@ data class PasswordItem(
   val file: File,
   val rootDir: File,
   val mappedName: String? = null,
-  val aliases: List<String> = emptyList(),
 ) : Comparable<PasswordItem> {
 
   val physicalName = if (file.isDirectory) name else name.substringBefore(Regex("\\.gpg$"))
@@ -34,7 +33,6 @@ data class PasswordItem(
   val searchableName = buildList {
     add(physicalLongName)
     if (mappedName != null) add(longName)
-    addAll(aliases)
   }
     .joinToString(" ")
 
@@ -51,10 +49,6 @@ data class PasswordItem(
 
     val logicalTokens = buildList {
       mappedName?.split(Regex("[\\s/]+"))?.filterTo(this) { it.isNotBlank() }
-      aliases.forEach { alias ->
-        add(alias)
-        if ('@' in alias) add(alias.substringAfterLast('@'))
-      }
     }
     return logicalTokens.any { token -> regex.containsMatchIn("$token.gpg") }
   }
@@ -79,7 +73,7 @@ data class PasswordItem(
   fun createAuthEnabledIntent(context: Context): Intent {
     val intent = Intent(context, LaunchActivity::class.java)
     // Intent extras may outlive the current UI process through Android shortcuts. Keep the
-    // persisted identity physical even when a Pass-Secrets label is currently unlocked.
+    // persisted identity physical even when a decrypted name is currently known.
     intent.putExtra("NAME", physicalName)
     intent.putExtra(BasePGPActivity.EXTRA_FILE_PATH, file.absolutePath)
     intent.putExtra(
@@ -114,9 +108,8 @@ data class PasswordItem(
       parent: PasswordItem,
       rootDir: File,
       mappedName: String? = null,
-      aliases: List<String> = emptyList(),
     ): PasswordItem {
-      return PasswordItem(name, parent, TYPE_PASSWORD, file, rootDir, mappedName, aliases)
+      return PasswordItem(name, parent, TYPE_PASSWORD, file, rootDir, mappedName)
     }
 
     @JvmStatic
@@ -125,9 +118,8 @@ data class PasswordItem(
       file: File,
       rootDir: File,
       mappedName: String? = null,
-      aliases: List<String> = emptyList(),
     ): PasswordItem {
-      return PasswordItem(name, null, TYPE_PASSWORD, file, rootDir, mappedName, aliases)
+      return PasswordItem(name, null, TYPE_PASSWORD, file, rootDir, mappedName)
     }
 
     @JvmStatic

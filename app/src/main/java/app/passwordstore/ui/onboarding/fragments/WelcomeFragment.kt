@@ -30,7 +30,9 @@ class WelcomeFragment : Fragment(R.layout.fragment_welcome) {
 
     with(binding) {
       letsGo.setOnClickListener {
-        parentFragmentManager.performTransactionWithBackStack(CloneFragment.newInstance())
+        parentFragmentManager.performTransactionWithBackStack(
+          OpenPgpBackendFragment.newInstance()
+        )
       }
       settingsButton.setOnClickListener {
         requireActivity().launchActivity(SettingsActivity::class.java)

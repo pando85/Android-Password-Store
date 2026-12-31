@@ -32,8 +32,7 @@ import app.passwordstore.data.passfile.splitToCharArrayListAt
 import app.passwordstore.data.passfile.trimEnd
 import app.passwordstore.data.repo.PasswordRepository
 import app.passwordstore.databinding.PasswordCreationActivityBinding
-import app.passwordstore.passsecrets.PassSecretsMapStore
-import app.passwordstore.passsecrets.PassSecretsMutationService
+import app.passwordstore.obscure.ObscureStore
 import app.passwordstore.ui.dialogs.DicewarePasswordGeneratorDialogFragment
 import app.passwordstore.ui.dialogs.OtpImportDialogFragment
 import app.passwordstore.ui.dialogs.PasswordGeneratorDialogFragment
@@ -87,7 +86,6 @@ class PasswordCreationActivity : BasePGPActivity() {
 
   private val binding by viewBinding(PasswordCreationActivityBinding::inflate)
   @Inject lateinit var passwordEntryFactory: PasswordEntry.Factory
-  @Inject lateinit var passSecretsMutationService: PassSecretsMutationService
 
   private val suggestedName by unsafeLazy { intent.getStringExtra(EXTRA_FILE_NAME) }
   private val suggestedPhysicalName by unsafeLazy {
@@ -102,18 +100,6 @@ class PasswordCreationActivity : BasePGPActivity() {
   private val autofilling by unsafeLazy { !editing && suggestedName != null }
   private val directoryStructure by unsafeLazy { AutofillPreferences.directoryStructure(this) }
   private var copy: Boolean = false
-  private var pendingSave = false
-
-  private val passSecretsUnlockAction =
-    registerForActivityResult(StartActivityForResult()) { result ->
-      if (!pendingSave) return@registerForActivityResult
-      if (result.resultCode == RESULT_OK) {
-        updateMappedSuggestedNameAfterUnlock()
-        continueSave()
-      } else {
-        pendingSave = false
-      }
-    }
 
   private val otpImportAction =
     registerForActivityResult(StartActivityForResult()) { result ->
@@ -181,6 +167,7 @@ class PasswordCreationActivity : BasePGPActivity() {
           val relPath = PasswordRepository.getRelativePath(fullPath, repoPath)
           val path = if (relPath.isEmpty()) "/" else relPath
           binding.directory.setText(path)
+          updateFilenameHint()
         }
       }
     }
@@ -247,6 +234,7 @@ class PasswordCreationActivity : BasePGPActivity() {
       directory.inputType = InputType.TYPE_NULL
       val relPath = PasswordRepository.getRelativePath(fullPath, repoPath)
       directory.setText(if (relPath.isEmpty()) "/" else relPath)
+      updateFilenameHint()
 
       directory.setOnClickListener {
         val intent = Intent(this@PasswordCreationActivity, SelectFolderActivity::class.java)
@@ -326,11 +314,17 @@ class PasswordCreationActivity : BasePGPActivity() {
         password.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
       }
       suggestedEntry?.extraContentChars?.let {
+        // The name field is the source of truth for the service: line of a named entry.
+        val shown =
+          if (editing && isObscured(selectedDirectory()) && suggestedName != suggestedPhysicalName)
+            ObscureStore.withoutService(it)
+          else it.copyOf()
         val charBuf =
-          if (it.last() == '\n') CharBuffer.wrap(it.copyOfRange(0, it.size - 1))
-          else CharBuffer.wrap(it)
+          if (shown.lastOrNull() == '\n') CharBuffer.wrap(shown.copyOfRange(0, shown.size - 1))
+          else CharBuffer.wrap(shown)
         extraContent.setText(charBuf)
         charBuf.array().wipe()
+        shown.wipe()
       }
       suggestedEntry?.clear()
       if (shouldGeneratePassword) {
@@ -364,40 +358,9 @@ class PasswordCreationActivity : BasePGPActivity() {
 
   private fun beginSave(copyPassword: Boolean) {
     copy = copyPassword
-    pendingSave = true
-    continueSave()
-  }
-
-  private fun continueSave() {
-    if (!pendingSave) return
-    val repositoryRoot = File(repoPath)
-    val destinationDirectory = destination().directory
-    val sourceFile = sourcePasswordFile()
-    val requiredMetadata =
-      passSecretsMutationService.requiredMetadataForPasswordWrite(
-        sourceFile,
-        destinationDirectory,
-        repositoryRoot,
-      )
-    val nextMetadata = requiredMetadata.firstOrNull()
-    if (nextMetadata != null) {
-      passSecretsUnlockAction.launch(
-        PassSecretsMapUnlockActivity.newIntent(this, nextMetadata, repositoryRoot)
-      )
-      return
-    }
-
-    pendingSave = false
     requireKeysExist {
       requireEncryptionKeysExist(binding.directory.text.toString()) { ids -> encrypt(ids) }
     }
-  }
-
-  private fun updateMappedSuggestedNameAfterUnlock() {
-    if (!editing) return
-    val source = sourcePasswordFile() ?: return
-    val mappedName = PassSecretsMapStore.mappedName(source, File(repoPath)) ?: return
-    if (binding.filename.text?.toString() == suggestedName) binding.filename.setText(mappedName)
   }
 
   private fun sourcePasswordFile(): File? {
@@ -409,8 +372,8 @@ class PasswordCreationActivity : BasePGPActivity() {
   /** Where an entry is written: the [directory] and the requested (logical) entry name. */
   private data class Destination(val directory: File, val requestedName: String)
 
-  private fun isMappedDirectory(directory: File): Boolean =
-    PassSecretsMapStore.mapFileForDirectory(directory, File(repoPath)) != null
+  private fun isObscured(directory: File): Boolean =
+    ObscureStore.isObscured(directory, File(repoPath))
 
   /**
    * Computes the destination of the entry from the input fields, following the directory structure
@@ -419,9 +382,9 @@ class PasswordCreationActivity : BasePGPActivity() {
    * - `.../[example.org/]john@doe.org.gpg` (file-based),
    * - `.../[example.org/john@doe.org/]password.gpg` (directory-based),
    *
-   * where the bracketed parts are only added for entries created via Autofill. Inside a
-   * Pass-Secrets mapped directory no plaintext sub-directories are created; the structure becomes
-   * part of the (encrypted) logical entry name instead.
+   * where the bracketed parts are only added for entries created via Autofill. In an obscured
+   * identity no readable sub-directories are created; the structure becomes part of the name kept
+   * inside the encrypted entry.
    */
   private fun destination(): Destination {
     with(binding) {
@@ -438,7 +401,7 @@ class PasswordCreationActivity : BasePGPActivity() {
           DirectoryStructure.DirectoryBased ->
             if (autofilling) listOf(editName, editUsername, editFilename) else listOf(editFilename)
         }
-      if (isMappedDirectory(selected)) {
+      if (isObscured(selected)) {
         return Destination(selected, components.joinToString("/"))
       }
       val directory = components.dropLast(1).fold(selected) { parent, child -> File(parent, child) }
@@ -446,14 +409,14 @@ class PasswordCreationActivity : BasePGPActivity() {
     }
   }
 
-  private fun isInvalidPathComponent(value: String, mappedDestination: Boolean): Boolean =
-    !mappedDestination &&
+  private fun isInvalidPathComponent(value: String, obscuredDestination: Boolean): Boolean =
+    !obscuredDestination &&
       (value.contains('/') || value.contains('\\') || value == "." || value == "..")
 
   /** Checks the input fields required by the current mode, showing a message if invalid. */
   private fun validateInput(): Boolean {
     with(binding) {
-      val mappedDestination = isMappedDirectory(selectedDirectory())
+      val obscuredDestination = isObscured(selectedDirectory())
       val editName = name.text?.toString()?.trim().orEmpty()
       val editUsername = username.text?.toString()?.trim().orEmpty()
       val editFilename = filename.text?.toString()?.trim().orEmpty()
@@ -464,7 +427,7 @@ class PasswordCreationActivity : BasePGPActivity() {
           name.requestFocus()
           snackbar(message = resources.getString(R.string.empty_name_toast_text))
           return false
-        } else if (isInvalidPathComponent(editName, mappedDestination)) {
+        } else if (isInvalidPathComponent(editName, obscuredDestination)) {
           name.requestFocus()
           snackbar(message = resources.getString(R.string.invalid_name_text))
           return false
@@ -480,7 +443,7 @@ class PasswordCreationActivity : BasePGPActivity() {
           username.requestFocus()
           snackbar(message = resources.getString(R.string.empty_username_toast_text))
           return false
-        } else if (isInvalidPathComponent(editUsername, mappedDestination)) {
+        } else if (isInvalidPathComponent(editUsername, obscuredDestination)) {
           username.requestFocus()
           snackbar(message = resources.getString(R.string.invalid_username_text))
           return false
@@ -493,7 +456,7 @@ class PasswordCreationActivity : BasePGPActivity() {
           filename.requestFocus()
           snackbar(message = resources.getString(R.string.file_toast_text))
           return false
-        } else if (isInvalidPathComponent(editFilename, mappedDestination)) {
+        } else if (isInvalidPathComponent(editFilename, obscuredDestination)) {
           filename.requestFocus()
           snackbar(message = resources.getString(R.string.invalid_filename_text))
           return false
@@ -513,6 +476,14 @@ class PasswordCreationActivity : BasePGPActivity() {
         usernameInputLayout.visibility = View.GONE
       }
     }
+  }
+
+  private fun updateFilenameHint() {
+    binding.filenameInputLayout.hint =
+      getString(
+        if (isObscured(selectedDirectory())) R.string.crypto_service_hint
+        else R.string.crypto_filename_hint
+      )
   }
 
   private fun selectedDirectory(): File {
@@ -545,7 +516,7 @@ class PasswordCreationActivity : BasePGPActivity() {
       otpImportButton.isVisible = !hasTotp
     }
 
-  /** Encrypts the password and extra content, then atomically updates Pass-Secrets metadata. */
+  /** Encrypts the password and extra content and writes the entry. */
   private fun encrypt(identifiers: List<PGPIdentifier>) {
     with(binding) {
       if (!validateInput()) return@with
@@ -587,18 +558,18 @@ class PasswordCreationActivity : BasePGPActivity() {
       lifecycleScope.launch(dispatcherProvider.main()) {
         runCatching {
           val plan =
-            passSecretsMutationService.planPasswordWrite(
+            ObscureStore.planWrite(
               sourcePasswordFile(),
               destinationDirectory,
               requestedName,
               File(repoPath),
             )
-          if (!plan.destinationFile.isInsideRepository()) {
+          if (!plan.destination.isInsideRepository()) {
             snackbar(message = getString(R.string.message_error_destination_outside_repo))
             return@runCatching
           }
 
-          val contentChars =
+          val plainChars =
             if (
               !editUsername.isEmpty() &&
                 (editing ||
@@ -607,8 +578,11 @@ class PasswordCreationActivity : BasePGPActivity() {
             )
               editPass + "\nusername: ".toCharArray() + editUsername + '\n' + editExtra
             else editPass + '\n' + editExtra
+          val contentChars =
+            plan.label?.let { label ->
+              ObscureStore.withService(plainChars, label).also { plainChars.wipe() }
+            } ?: plainChars
           val contentBytes = contentChars.toByteArray()
-          contentChars.wipe()
 
           val (succeededUserEmails, result) =
             withContext(dispatcherProvider.default()) {
@@ -641,8 +615,12 @@ class PasswordCreationActivity : BasePGPActivity() {
           val encryptedBytes = encryptedOutput.toByteArray()
           encryptedOutput.wipe()
           try {
-            passSecretsMutationService.commitPasswordWrite(plan, encryptedBytes)
+            withContext(dispatcherProvider.io()) {
+              ObscureStore.commitWrite(plan, encryptedBytes)
+              ObscureStore.remember(plan.destination, contentChars, File(repoPath))
+            }
           } finally {
+            contentChars.wipe()
             encryptedBytes.wipe()
           }
 
@@ -650,13 +628,13 @@ class PasswordCreationActivity : BasePGPActivity() {
           preference.edit {
             sourcePasswordFile()?.let { oldFile -> remove(oldFile.absolutePath.base64()) }
             putString(
-              plan.destinationFile.absolutePath.base64(),
+              plan.destination.absolutePath.base64(),
               System.currentTimeMillis().toString(),
             )
           }
 
           val returnIntent = Intent()
-          returnIntent.putExtra(RETURN_EXTRA_CREATED_FILE, plan.destinationFile.absolutePath)
+          returnIntent.putExtra(RETURN_EXTRA_CREATED_FILE, plan.destination.absolutePath)
           returnIntent.putExtra(RETURN_EXTRA_NAME, plan.logicalName)
           returnIntent.putExtra(
             RETURN_EXTRA_LONG_NAME,
@@ -684,7 +662,7 @@ class PasswordCreationActivity : BasePGPActivity() {
             PasswordRepository.getLongName(
               destinationDirectory.absolutePath,
               repoPath,
-              plan.destinationFile.nameWithoutExtension,
+              plan.destination.nameWithoutExtension,
             )
           lifecycleScope.launch {
             commitChange(resources.getString(commitMessageRes, physicalLongName)).onOk {

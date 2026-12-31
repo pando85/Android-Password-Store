@@ -104,6 +104,33 @@ class OpenPgpProviderRepositoryTest {
   }
 
   @Test
+  fun `user id resolves to its provider certificate`() = runBlocking {
+    val certificate = certificate()
+    val keyId = KeyUtils.tryGetKeyId(certificate).id
+    val backend =
+      OpenPgpApiBackend(
+        FakeExecutor { _, request, _, _ ->
+          when (request.action) {
+            OpenPgpApi.ACTION_GET_KEY_IDS ->
+              OpenPgpApiCall(
+                success().apply { putExtra(OpenPgpApi.RESULT_KEY_IDS, longArrayOf(keyId)) },
+                byteArrayOf(),
+              )
+            OpenPgpApi.ACTION_GET_KEY -> OpenPgpApiCall(success(), certificate.getEncoded())
+            else -> error("Unexpected action ${request.action}")
+          }
+        }
+      )
+
+    val result =
+      repository(backend).resolvePublicKeys(listOf(PGPIdentifier.UserId("alice@example.com")))
+
+    val resolved = assertIs<OpenPgpApiBackend.OperationResult.Success<List<PGPKey>>>(result)
+    assertEquals(1, resolved.value.size)
+    assertEquals(keyId, requireNotNull(KeyUtils.tryGetKeyId(resolved.value.single())).id)
+  }
+
+  @Test
   fun `ambiguous user id resolution fails closed`() = runBlocking {
     var getKeyCalls = 0
     val backend =

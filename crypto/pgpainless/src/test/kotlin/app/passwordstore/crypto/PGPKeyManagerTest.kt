@@ -24,6 +24,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import org.junit.Rule
@@ -82,6 +83,24 @@ class PGPKeyManagerTest {
     // Check returned key id matches the expected id and the created key id
     val returnedKey = keyManager.getKeyById(keyId).unwrap()
     assertEquals(tryGetKeyId(secretKey), tryGetKeyId(returnedKey))
+  }
+
+
+  @Test
+  fun getKeysByIdsResolvesMultipleIdentifiersAndPreservesMissingKeys() {
+    keyManager.addKey(secretKey).unwrap()
+    val keyId = tryGetKeyId(secretKey)
+    assertNotNull(keyId)
+    val missingKeyId = KeyId(0x08edf7567183ce44)
+
+    val resolved = keyManager.getKeysByIds(listOf(keyId, UserId(CryptoConstants.KEY_EMAIL), missingKeyId)).unwrap()
+
+    val resolvedByKeyId = assertNotNull(resolved[keyId])
+    val resolvedByUserId = assertNotNull(resolved[UserId(CryptoConstants.KEY_EMAIL)])
+    assertEquals(keyId, tryGetKeyId(resolvedByKeyId))
+    assertEquals(keyId, tryGetKeyId(resolvedByUserId))
+    assertContentEquals(resolvedByKeyId.contents, resolvedByUserId.contents)
+    assertNull(resolved[missingKeyId])
   }
 
   @Test

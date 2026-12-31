@@ -67,6 +67,12 @@ open class PasswordItemRecyclerAdapter(
       val spannable = SpannableString(source)
       spannable.setSpan(RelativeSizeSpan(0.7f), 0, parentPath.length, 0)
       name.text = spannable
+      itemDetails =
+        object : ItemDetailsLookup.ItemDetails<String>() {
+          override fun getPosition() = absoluteAdapterPosition
+
+          override fun getSelectionKey() = item.stableId
+        }
       if (item.type == PasswordItem.TYPE_CATEGORY) {
         folderIndicator.visibility = View.VISIBLE
         val count =
@@ -76,15 +82,10 @@ open class PasswordItemRecyclerAdapter(
         childCount.visibility = if (count > 0) View.VISIBLE else View.GONE
         childCount.text = "$count"
       } else {
+        childCount.text = ""
         childCount.visibility = View.GONE
         folderIndicator.visibility = View.GONE
       }
-      itemDetails =
-        object : ItemDetailsLookup.ItemDetails<String>() {
-          override fun getPosition() = absoluteAdapterPosition
-
-          override fun getSelectionKey() = item.stableId
-        }
     }
   }
 

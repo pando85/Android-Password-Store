@@ -31,9 +31,9 @@ import app.passwordstore.data.password.PasswordItem
 import app.passwordstore.data.repo.PasswordRepository
 import app.passwordstore.databinding.PasswordRecyclerViewBinding
 import app.passwordstore.injection.prefs.SettingsPreferences
-import app.passwordstore.passsecrets.PassSecretsMapStore
+import app.passwordstore.obscure.ObscureStore
 import app.passwordstore.ui.adapters.PasswordItemRecyclerAdapter
-import app.passwordstore.ui.crypto.PassSecretsMapUnlockActivity
+import app.passwordstore.ui.crypto.ObscureUnlockActivity
 import app.passwordstore.ui.dialogs.BasicBottomSheet
 import app.passwordstore.ui.dialogs.ItemCreationBottomSheet
 import app.passwordstore.ui.git.base.BaseGitActivity
@@ -84,7 +84,7 @@ class PasswordFragment : Fragment(R.layout.password_recycler_view) {
       binding.swipeRefresher.isRefreshing = false
       requireStore().refreshPasswordList()
     }
-  private val passSecretsUnlockResult =
+  private val obscureUnlockResult =
     registerForActivityResult(StartActivityForResult()) { result ->
       if (result.resultCode == Activity.RESULT_OK) requireStore().refreshPasswordList()
     }
@@ -210,7 +210,7 @@ class PasswordFragment : Fragment(R.layout.password_recycler_view) {
     model.navigateTo(File(path), pushPreviousLocation = false)
     lifecycleScope.launch {
       model.searchResult.flowWithLifecycle(lifecycle).collect { result ->
-        maybeUnlockPassSecretsMap()
+        maybeUnlockNames()
         // Only run animations when the new list is filtered, i.e., the user submitted a search,
         // and not on folder navigation since the latter leads to too many removal animations.
         (recyclerView.itemAnimator as OnOffItemAnimator).isEnabled = result.isFiltered
@@ -243,11 +243,11 @@ class PasswordFragment : Fragment(R.layout.password_recycler_view) {
     updateFabSync()
   }
 
-  private fun maybeUnlockPassSecretsMap() {
+  private fun maybeUnlockNames() {
     val repositoryRoot = PasswordRepository.getRepositoryDirectory()
-    val mapFile = PassSecretsMapStore.claimForDirectory(currentDir, repositoryRoot) ?: return
-    passSecretsUnlockResult.launch(
-      PassSecretsMapUnlockActivity.newIntent(requireContext(), mapFile, repositoryRoot)
+    val entry = ObscureStore.claimForDirectory(currentDir, repositoryRoot) ?: return
+    obscureUnlockResult.launch(
+      ObscureUnlockActivity.newIntent(requireContext(), entry, repositoryRoot)
     )
   }
 

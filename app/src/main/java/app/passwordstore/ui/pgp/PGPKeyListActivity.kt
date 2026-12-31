@@ -11,7 +11,9 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
 import android.widget.CheckBox
+import android.widget.EditText
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -36,6 +38,9 @@ import app.passwordstore.crypto.PGPIdentifier
 import app.passwordstore.crypto.PGPIdentifier.KeyId
 import app.passwordstore.crypto.PGPKeyManager
 import app.passwordstore.data.crypto.CryptoRepository
+import app.passwordstore.data.crypto.OpenPgpActivityInteractionHandler
+import app.passwordstore.data.crypto.OpenPgpApiBackend
+import app.passwordstore.data.crypto.OpenPgpProviderRepository
 import app.passwordstore.ui.APSAppBar
 import app.passwordstore.ui.compose.theme.APSTheme
 import app.passwordstore.ui.dialogs.AddPgpKeyBottomSheet
@@ -67,6 +72,9 @@ class PGPKeyListActivity : AppCompatActivity() {
   @Inject lateinit var cryptoRepository: CryptoRepository
   @Inject lateinit var pgpKeyManager: PGPKeyManager
   @Inject lateinit var dispatcherProvider: DispatcherProvider
+  @Inject lateinit var openPgpProviderRepository: OpenPgpProviderRepository
+
+  private val openPgpInteractionHandler = OpenPgpActivityInteractionHandler(this)
 
   /* Counter for the user's passphrase attempts */
   private var retries = 0
@@ -114,6 +122,45 @@ class PGPKeyListActivity : AppCompatActivity() {
     val singleSelection = intent.extras?.getBoolean(EXTRA_KEY_FOR_SSH) ?: false
     val isSelectingKeys = intent.extras?.getBoolean(EXTRA_KEY_SELECTION) ?: false
     val selectedKeyIds = mutableSetOf<String>()
+
+    supportFragmentManager.setFragmentResultListener(
+      "external_openpgp_identity",
+      this,
+    ) { _, bundle ->
+      val rawIdentity = bundle.getString("identity").orEmpty().trim()
+      val identifier = PGPIdentifier.fromString(rawIdentity)
+      if (identifier !is PGPIdentifier.UserId) {
+        snackbar(message = getString(R.string.openpgp_provider_invalid_identity))
+        return@setFragmentResultListener
+      }
+      lifecycleScope.launch(dispatcherProvider.main()) {
+        when (
+          val result =
+            openPgpProviderRepository.ensurePublicKeys(
+              listOf(identifier),
+              openPgpInteractionHandler,
+            )
+        ) {
+          is OpenPgpApiBackend.OperationResult.Success -> {
+            selectedKeyIds.add(identifier.toString())
+            snackbar(
+              message = getString(R.string.openpgp_provider_identity_added, identifier.email)
+            )
+          }
+          OpenPgpApiBackend.OperationResult.Cancelled -> Unit
+          is OpenPgpApiBackend.OperationResult.UserInteractionRequired ->
+            snackbar(message = getString(R.string.openpgp_provider_interaction_failed))
+          is OpenPgpApiBackend.OperationResult.Failure ->
+            snackbar(
+              message =
+                getString(
+                  R.string.openpgp_provider_operation_failed,
+                  result.error.message ?: getString(R.string.error),
+                )
+            )
+        }
+      }
+    }
 
     // initial selection of a PGP key for authentication
     if (singleSelection && SshKey.pgpLongKeyId != 0L)
@@ -204,7 +251,35 @@ class PGPKeyListActivity : AppCompatActivity() {
           floatingActionButton = {
             FloatingActionButton(
               onClick = {
-                AddPgpKeyBottomSheet().show(supportFragmentManager, "ADD_PGP_KEY_BOTTOM_SHEET")
+                if (
+                  isSelectingKeys &&
+                    !singleSelection &&
+                    openPgpProviderRepository.hasSelectedProvider()
+                ) {
+                  val externalIdentities =
+                    selectedKeyIds.filter { PGPIdentifier.fromString(it) is PGPIdentifier.UserId }
+                  val actions =
+                    buildList {
+                      add(getString(R.string.pref_import_pgp_key_title))
+                      add(getString(R.string.openpgp_provider_add_identity_title))
+                      if (externalIdentities.isNotEmpty()) {
+                        add(getString(R.string.openpgp_provider_remove_identity_title))
+                      }
+                    }
+                  MaterialAlertDialogBuilder(this@PGPKeyListActivity)
+                    .setItems(actions.toTypedArray()) { _, which ->
+                      when (which) {
+                        0 ->
+                          AddPgpKeyBottomSheet()
+                            .show(supportFragmentManager, "ADD_PGP_KEY_BOTTOM_SHEET")
+                        1 -> showExternalIdentityDialog()
+                        else -> showRemoveExternalIdentityDialog(externalIdentities, selectedKeyIds)
+                      }
+                    }
+                    .show()
+                } else {
+                  AddPgpKeyBottomSheet().show(supportFragmentManager, "ADD_PGP_KEY_BOTTOM_SHEET")
+                }
               }
             ) {
               Icon(
@@ -225,13 +300,42 @@ class PGPKeyListActivity : AppCompatActivity() {
             onKeySelected =
               if (isSelectingKeys) {
                 { identifier, isSelected ->
-                  val keyId = run { // ensure numeric key ID
-                    val key = pgpKeyManager.getKeyById(identifier).getOrThrow()
-                    KeyUtils.tryGetKeyId(key) ?: throw NullPointerException()
+                  val keyId = identifier as? PGPIdentifier.KeyId ?: return@KeyList
+                  if (!isSelected) {
+                    selectedKeyIds.remove(keyId.toString())
+                  } else if (openPgpProviderRepository.hasSelectedProvider()) {
+                    // A configured provider must resolve every selected recipient. Merely
+                    // selecting a local key ID is not enough: encryption later consumes
+                    // the provider's resolved certificates, not the local keyring.
+                    lifecycleScope.launch(dispatcherProvider.main()) {
+                      when (
+                        val result =
+                          openPgpProviderRepository.ensurePublicKeys(
+                            listOf(keyId),
+                            openPgpInteractionHandler,
+                          )
+                      ) {
+                        is OpenPgpApiBackend.OperationResult.Success -> {
+                          if (singleSelection) selectedKeyIds.clear()
+                          selectedKeyIds.add(keyId.toString())
+                        }
+                        OpenPgpApiBackend.OperationResult.Cancelled -> Unit
+                        is OpenPgpApiBackend.OperationResult.UserInteractionRequired ->
+                          snackbar(message = getString(R.string.openpgp_provider_interaction_failed))
+                        is OpenPgpApiBackend.OperationResult.Failure ->
+                          snackbar(
+                            message =
+                              getString(
+                                R.string.openpgp_provider_operation_failed,
+                                result.error.message ?: getString(R.string.error),
+                              )
+                          )
+                      }
+                    }
+                  } else {
+                    if (singleSelection) selectedKeyIds.clear()
+                    selectedKeyIds.add(keyId.toString())
                   }
-                  if (singleSelection) selectedKeyIds.clear()
-                  if (isSelected) selectedKeyIds.add(keyId.toString())
-                  else selectedKeyIds.remove(keyId.toString())
                 }
               } else null,
             singleSelection = singleSelection,
@@ -239,6 +343,42 @@ class PGPKeyListActivity : AppCompatActivity() {
         }
       }
     }
+  }
+
+  private fun showExternalIdentityDialog() {
+    val input =
+      EditText(this).apply {
+        hint = getString(R.string.openpgp_provider_identity_hint)
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        setSingleLine(true)
+      }
+    MaterialAlertDialogBuilder(this)
+      .setTitle(R.string.openpgp_provider_add_identity_title)
+      .setView(input)
+      .setPositiveButton(android.R.string.ok) { _, _ ->
+        supportFragmentManager.setFragmentResult(
+          "external_openpgp_identity",
+          Bundle().apply { putString("identity", input.text?.toString()) },
+        )
+      }
+      .setNegativeButton(R.string.dialog_cancel, null)
+      .show()
+  }
+
+  private fun showRemoveExternalIdentityDialog(
+    identities: List<String>,
+    selectedKeyIds: MutableSet<String>,
+  ) {
+    MaterialAlertDialogBuilder(this)
+      .setTitle(R.string.openpgp_provider_remove_identity_title)
+      .setItems(identities.toTypedArray()) { _, which ->
+        selectedKeyIds.remove(identities[which])
+        snackbar(
+          message = getString(R.string.openpgp_provider_identity_removed, identities[which])
+        )
+      }
+      .setNegativeButton(R.string.dialog_cancel, null)
+      .show()
   }
 
   private fun isSecretKey(identifier: PGPIdentifier): Boolean =

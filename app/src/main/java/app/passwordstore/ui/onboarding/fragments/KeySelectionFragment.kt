@@ -18,6 +18,7 @@ import app.passwordstore.R
 import app.passwordstore.data.repo.PasswordRepository
 import app.passwordstore.databinding.FragmentKeySelectionBinding
 import app.passwordstore.injection.prefs.SettingsPreferences
+import app.passwordstore.obscure.ObscureStore
 import app.passwordstore.ui.pgp.PGPKeyListActivity
 import app.passwordstore.util.extensions.commitChange
 import app.passwordstore.util.extensions.finish
@@ -44,7 +45,7 @@ class KeySelectionFragment : Fragment(R.layout.fragment_key_selection) {
             ?: return@registerForActivityResult
         lifecycleScope.launch {
           val gpgIdentifierFile = PasswordRepository.getRepositoryDirectory().resolve(".gpg-id")
-          gpgIdentifierFile.writeText(selectedKeyId + "\n")
+          ObscureStore.writeGpgId(gpgIdentifierFile, selectedKeyId)
           settings.edit { putBoolean(PreferenceKeys.REPOSITORY_INITIALIZED, true) }
           requireActivity()
             .commitChange(getString(R.string.git_commit_gpg_id, getString(R.string.app_name)))

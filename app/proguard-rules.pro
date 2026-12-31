@@ -6,6 +6,11 @@
 -keep class !org.bouncycastle.jce.provider.X509LDAPCertStoreSpi,org.bouncycastle.jce.provider.** { *; }
 
 
+
+# OpenPGP API result Parcelables are loaded by name while Android unmarshals
+# provider response Intents. Keep their classes and CREATOR fields in minified builds.
+-keep class org.openintents.openpgp.** implements android.os.Parcelable { *; }
+
 # OpenKeychain SSH provider AIDL and Parcelable types must keep their Binder wire names.
 -keep class org.openintents.ssh.authentication.ISshAuthenticationService { *; }
 -keep class org.openintents.ssh.authentication.ISshAuthenticationService$Stub { *; }

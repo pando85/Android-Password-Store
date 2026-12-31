@@ -6,6 +6,8 @@
 package app.passwordstore.crypto
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -23,6 +25,24 @@ class PGPIdentifierTest {
     val identifier = PGPIdentifier.fromString("0x79E8208280490C77")
     assertNotNull(identifier)
     assertTrue { identifier is PGPIdentifier.KeyId }
+  }
+
+  @Test
+  fun parseV4FingerprintWithoutTruncatingToKeyId() {
+    val value = "0123456789abcdef0123456789abcdef01234567"
+    val identifier = PGPIdentifier.fromString(value)
+    assertIs<PGPIdentifier.Fingerprint>(identifier)
+    assertEquals(value, identifier.toString())
+    assertEquals("89abcdef01234567", java.lang.Long.toHexString(identifier.keyId()))
+  }
+
+  @Test
+  fun parseV6FingerprintWithoutTruncatingToKeyId() {
+    val value = "0123456789abcdef".repeat(4)
+    val identifier = PGPIdentifier.fromString("0x$value")
+    assertIs<PGPIdentifier.Fingerprint>(identifier)
+    assertEquals(value, identifier.toString())
+    assertEquals("123456789abcdef", java.lang.Long.toHexString(identifier.keyId()).trimStart('0'))
   }
 
   @Test

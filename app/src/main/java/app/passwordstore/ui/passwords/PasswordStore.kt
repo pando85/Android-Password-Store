@@ -27,10 +27,10 @@ import app.passwordstore.R
 import app.passwordstore.data.password.PasswordItem
 import app.passwordstore.data.repo.PasswordRepository
 import app.passwordstore.databinding.ActivityPwdstoreBinding
-import app.passwordstore.passsecrets.PassSecretsMutationService
+import app.passwordstore.obscure.ObscureStore
+import app.passwordstore.obscure.ObscureStore.MoveRefusedException
 import app.passwordstore.ui.crypto.BasePGPActivity
 import app.passwordstore.ui.crypto.DecryptActivity
-import app.passwordstore.ui.crypto.PassSecretsMapUnlockActivity
 import app.passwordstore.ui.crypto.PasswordCreationActivity
 import app.passwordstore.ui.dialogs.FolderCreationDialogFragment
 import app.passwordstore.ui.folderselect.SelectFolderActivity
@@ -61,7 +61,9 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
+import java.io.IOException
 import java.lang.Character.UnicodeBlock
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,21 +77,11 @@ const val PASSWORD_FRAGMENT_TAG = "PasswordsList"
 class PasswordStore : BaseGitActivity() {
 
   @Inject lateinit var shortcutHandler: ShortcutHandler
-  @Inject lateinit var passSecretsMutationService: PassSecretsMutationService
   private lateinit var searchItem: MenuItem
   private val settings by lazy { sharedPrefs }
 
   private val binding by viewBinding(ActivityPwdstoreBinding::inflate)
   private val model: SearchableRepositoryViewModel by viewModels()
-  private var pendingPassSecretsOperation: (() -> Unit)? = null
-
-  private val passSecretsUnlockAction =
-    registerForActivityResult(StartActivityForResult()) { result ->
-      val operation = pendingPassSecretsOperation
-      pendingPassSecretsOperation = null
-      if (result.resultCode == RESULT_OK) operation?.invoke()
-    }
-
   private val gpgKeySelectAction =
     registerForActivityResult(StartActivityForResult()) { result ->
       if (result.resultCode == AppCompatActivity.RESULT_OK) {
@@ -101,7 +93,7 @@ class PasswordStore : BaseGitActivity() {
         lifecycleScope.launch {
           withContext(dispatcherProvider.io()) {
             val gpgIdentifierFile = currentDir.resolve(".gpg-id")
-            gpgIdentifierFile.writeText(selectedKeyId + "\n")
+            ObscureStore.writeGpgId(gpgIdentifierFile, selectedKeyId)
             val repoRoot = PasswordRepository.getRepositoryDirectory()
             val parent =
               requireNotNull(gpgIdentifierFile.parentFile) { "The parent path must not be null" }
@@ -428,39 +420,40 @@ class PasswordStore : BaseGitActivity() {
   private fun performDelete(selectedItems: List<PasswordItem>) {
     val targets = selectedItems.map { it.file }
     val repositoryRoot = PasswordRepository.getRepositoryDirectory()
-    withUnlockedPassSecretsMetadata(
-      required = {
-        passSecretsMutationService.requiredMetadataForDelete(targets, repositoryRoot)
-      },
-      action = {
-        lifecycleScope.launch {
-          try {
-            val filesToDelete = targets.flatMap { target ->
-              if (target.isDirectory) target.listFilesRecursively() else listOf(target)
+    lifecycleScope.launch {
+      try {
+        val filesToDelete = targets.flatMap { target ->
+          if (target.isDirectory) target.listFilesRecursively() else listOf(target)
+        }
+        withContext(dispatcherProvider.io()) {
+          if (targets.any(ObscureStore::isObscuredMarker)) {
+            throw MoveRefusedException(MoveRefusedException.Reason.OBSCURED_IDENTITY_MARKER)
+          }
+          targets.forEach { target ->
+            if (target.exists() && !target.deleteRecursively()) {
+              throw IOException("Could not delete $target")
             }
-            val plan = passSecretsMutationService.planDelete(targets, repositoryRoot)
-            withContext(dispatcherProvider.io()) { passSecretsMutationService.commitDelete(plan) }
-
-            val preference = getSharedPreferences("recent_password_history", 0)
-            preference.edit {
-              filesToDelete.forEach { file -> remove(file.absolutePath.base64()) }
-            }
-            AutofillMatcher.updateMatches(applicationContext, delete = filesToDelete)
-
-            val fmt =
-              targets.joinToString(separator = ", ") { target ->
-                target.toRelativeString(repositoryRoot)
-              }
-            commitChange(resources.getString(R.string.git_commit_remove_text, fmt))
-            updateFabSync()
-            getPasswordFragment()?.dismissActionMode()
-            refreshPasswordList()
-          } catch (error: Throwable) {
-            showPassSecretsMutationError(error)
           }
         }
-      },
-    )
+
+        val preference = getSharedPreferences("recent_password_history", 0)
+        preference.edit {
+          filesToDelete.forEach { file -> remove(file.absolutePath.base64()) }
+        }
+        AutofillMatcher.updateMatches(applicationContext, delete = filesToDelete)
+
+        val fmt =
+          targets.joinToString(separator = ", ") { target ->
+            target.toRelativeString(repositoryRoot)
+          }
+        commitChange(resources.getString(R.string.git_commit_remove_text, fmt))
+        updateFabSync()
+        getPasswordFragment()?.dismissActionMode()
+        refreshPasswordList()
+      } catch (error: Throwable) {
+        showMutationError(error)
+      }
+    }
   }
 
   fun movePasswords(values: List<PasswordItem>) {
@@ -475,56 +468,48 @@ class PasswordStore : BaseGitActivity() {
 
   private fun performPasswordMoves(moves: List<Pair<File, File>>, target: File) {
     val repositoryRoot = PasswordRepository.getRepositoryDirectory()
-    withUnlockedPassSecretsMetadata(
-      required = { passSecretsMutationService.requiredMetadataForMoves(moves, repositoryRoot) },
-      action = {
-        lifecycleScope.launch {
-          try {
-            val sourceDestinationMap = buildSourceDestinationMap(moves)
-            val plan = passSecretsMutationService.planMoves(moves, repositoryRoot)
-            withContext(dispatcherProvider.io()) { passSecretsMutationService.commitMoves(plan) }
-            updateHistoryAfterMove(sourceDestinationMap)
-            AutofillMatcher.updateMatches(applicationContext, sourceDestinationMap)
+    lifecycleScope.launch {
+      try {
+        val sourceDestinationMap = buildSourceDestinationMap(moves)
+        withContext(dispatcherProvider.io()) { moveFiles(moves, repositoryRoot) }
+        updateHistoryAfterMove(sourceDestinationMap)
+        AutofillMatcher.updateMatches(applicationContext, sourceDestinationMap)
 
-            val repositoryPath = repositoryRoot.absolutePath
-            if (moves.size == 1) {
-              val (source, destination) = moves.single()
-              val sourceLongName =
-                PasswordRepository.getLongName(
-                  requireNotNull(source.parent) { "Move source has no parent" },
-                  repositoryPath,
-                  source.nameWithoutExtension,
-                )
-              val destinationLongName =
-                PasswordRepository.getLongName(
-                  requireNotNull(destination.parent) { "Move destination has no parent" },
-                  repositoryPath,
-                  destination.nameWithoutExtension,
-                )
-              commitChange(
-                resources.getString(
-                  R.string.git_commit_move_text,
-                  sourceLongName,
-                  destinationLongName,
-                )
-              )
-            } else {
-              val relativePath =
-                PasswordRepository.getRelativePath("${target.absolutePath}/", repositoryPath)
-              commitChange(
-                resources.getString(R.string.git_commit_move_multiple_text, relativePath)
-              )
-            }
-            updateFabSync()
-            getPasswordFragment()?.dismissActionMode()
-            getPasswordFragment()?.scrollToOnNextRefresh(moves.first().second)
-            refreshPasswordList(target)
-          } catch (error: Throwable) {
-            showPassSecretsMutationError(error)
-          }
+        val repositoryPath = repositoryRoot.absolutePath
+        if (moves.size == 1) {
+          val (source, destination) = moves.single()
+          val sourceLongName =
+            PasswordRepository.getLongName(
+              requireNotNull(source.parent) { "Move source has no parent" },
+              repositoryPath,
+              source.nameWithoutExtension,
+            )
+          val destinationLongName =
+            PasswordRepository.getLongName(
+              requireNotNull(destination.parent) { "Move destination has no parent" },
+              repositoryPath,
+              destination.nameWithoutExtension,
+            )
+          commitChange(
+            resources.getString(
+              R.string.git_commit_move_text,
+              sourceLongName,
+              destinationLongName,
+            )
+          )
+        } else {
+          val relativePath =
+            PasswordRepository.getRelativePath("${target.absolutePath}/", repositoryPath)
+          commitChange(resources.getString(R.string.git_commit_move_multiple_text, relativePath))
         }
-      },
-    )
+        updateFabSync()
+        getPasswordFragment()?.dismissActionMode()
+        getPasswordFragment()?.scrollToOnNextRefresh(moves.first().second)
+        refreshPasswordList(target)
+      } catch (error: Throwable) {
+        showMutationError(error)
+      }
+    }
   }
 
   enum class CategoryRenameError(val resource: Int) {
@@ -569,85 +554,83 @@ class PasswordStore : BaseGitActivity() {
 
   private fun performCategoryRename(oldCategory: PasswordItem, newCategory: File) {
     val repositoryRoot = PasswordRepository.getRepositoryDirectory()
-    withUnlockedPassSecretsMetadata(
-      required = {
-        passSecretsMutationService.requiredMetadataForMove(
-          oldCategory.file,
-          newCategory,
-          repositoryRoot,
-        )
-      },
-      action = {
-        lifecycleScope.launch {
-          try {
-            val sourceDestinationMap =
-              buildSourceDestinationMap(listOf(oldCategory.file to newCategory))
-            val categoryPreference = getSharedPreferences("recent_password_history", 0)
-            val categoryTimestamp =
-              categoryPreference.getString(oldCategory.file.absolutePath.base64())
-            val plan =
-              passSecretsMutationService.planMove(oldCategory.file, newCategory, repositoryRoot)
-            withContext(dispatcherProvider.io()) { passSecretsMutationService.commitMove(plan) }
-            updateHistoryAfterMove(sourceDestinationMap)
-            if (categoryTimestamp != null) {
-              categoryPreference.edit {
-                remove(oldCategory.file.absolutePath.base64())
-                putString(newCategory.absolutePath.base64(), categoryTimestamp)
-              }
-            }
-            AutofillMatcher.updateMatches(applicationContext, sourceDestinationMap)
-
-            commitChange(
-              resources.getString(
-                R.string.git_commit_move_text,
-                oldCategory.name,
-                newCategory.name,
-              )
-            )
-            updateFabSync()
-            refreshPasswordList(newCategory)
-          } catch (error: Throwable) {
-            showPassSecretsMutationError(error)
+    lifecycleScope.launch {
+      try {
+        val sourceDestinationMap =
+          buildSourceDestinationMap(listOf(oldCategory.file to newCategory))
+        val categoryPreference = getSharedPreferences("recent_password_history", 0)
+        val categoryTimestamp = categoryPreference.getString(oldCategory.file.absolutePath.base64())
+        withContext(dispatcherProvider.io()) {
+          moveFiles(listOf(oldCategory.file to newCategory), repositoryRoot)
+        }
+        updateHistoryAfterMove(sourceDestinationMap)
+        if (categoryTimestamp != null) {
+          categoryPreference.edit {
+            remove(oldCategory.file.absolutePath.base64())
+            putString(newCategory.absolutePath.base64(), categoryTimestamp)
           }
         }
-      },
-    )
+        AutofillMatcher.updateMatches(applicationContext, sourceDestinationMap)
+
+        commitChange(
+          resources.getString(
+            R.string.git_commit_move_text,
+            oldCategory.name,
+            newCategory.name,
+          )
+        )
+        updateFabSync()
+        refreshPasswordList(newCategory)
+      } catch (error: Throwable) {
+        showMutationError(error)
+      }
+    }
   }
 
   fun renameCategory(categories: List<PasswordItem>) {
     for (oldCategory in categories) renameCategory(oldCategory)
   }
 
-  private fun withUnlockedPassSecretsMetadata(required: () -> List<File>, action: () -> Unit) {
+  /** Moves every file or none, keeping what an overwritten destination had until the end. */
+  private fun moveFiles(moves: List<Pair<File, File>>, repositoryRoot: File) {
+    val distinct = moves.distinctBy { (source, _) -> source.canonicalPath }
+    distinct.forEach { (source, destination) ->
+      ObscureStore.checkMove(source, destination, repositoryRoot)
+    }
+    val done = mutableListOf<Triple<File, File, File?>>()
     try {
-      val nextMetadata = required().firstOrNull()
-      if (nextMetadata == null) {
-        pendingPassSecretsOperation = null
-        action()
-        return
+      distinct.forEach { (source, destination) ->
+        destination.parentFile?.mkdirs()
+        val backup =
+          if (destination.exists()) {
+            File(destination.parentFile, ".aps-move-backup-${UUID.randomUUID()}").also {
+              if (!destination.renameTo(it)) throw IOException("Could not replace $destination")
+            }
+          } else null
+        if (!source.renameTo(destination)) {
+          backup?.renameTo(destination)
+          throw IOException("Could not move $source to $destination")
+        }
+        done += Triple(source, destination, backup)
       }
-      pendingPassSecretsOperation = { withUnlockedPassSecretsMetadata(required, action) }
-      passSecretsUnlockAction.launch(
-        PassSecretsMapUnlockActivity.newIntent(
-          this,
-          nextMetadata,
-          PasswordRepository.getRepositoryDirectory(),
-        )
-      )
+      done.forEach { (_, _, backup) -> backup?.deleteRecursively() }
     } catch (error: Throwable) {
-      pendingPassSecretsOperation = null
-      showPassSecretsMutationError(error)
+      done.asReversed().forEach { (source, destination, backup) ->
+        destination.renameTo(source)
+        backup?.renameTo(destination)
+      }
+      throw error
     }
   }
 
-  private fun showPassSecretsMutationError(error: Throwable) {
+  private fun showMutationError(error: Throwable) {
     val message =
-      when (error) {
-        is PassSecretsMutationService.ReencryptionRequiredException ->
-          getString(R.string.pass_secrets_reencryption_required)
-        is PassSecretsMutationService.ProtectedIdentityMarkerException ->
-          getString(R.string.pass_secrets_identity_marker_protected)
-        else -> getString(R.string.pass_secrets_mutation_error, error.message ?: error.toString())
+      when ((error as? MoveRefusedException)?.reason) {
+        MoveRefusedException.Reason.CROSSES_IDENTITY ->
+          getString(R.string.obscure_move_crosses_identity)
+        MoveRefusedException.Reason.OBSCURED_IDENTITY_MARKER ->
+          getString(R.string.obscure_identity_marker_protected)
+        null -> error.message ?: error.toString()
       }
     MaterialAlertDialogBuilder(this)
       .setTitle(R.string.error)

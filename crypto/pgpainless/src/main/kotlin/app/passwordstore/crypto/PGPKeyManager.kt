@@ -144,22 +144,7 @@ public class PGPKeyManager @Inject constructor(filesDir: String) :
 
       for (key in keys) {
         val certificateOrKey = tryParseCertificateOrKey(key) ?: continue
-        if (
-          id is KeyId && certificateOrKey.getAllKeyIdentifiers().any { id.id == it.getKeyId() } ||
-            id is PGPIdentifier.UserId &&
-              certificateOrKey.getAllUserIds().any {
-                // see `info gnupg` -> Specify a User ID
-                id.email == it.getUserId() || // match full user ID
-                  id.email == PGPIdentifier.splitUserId(it.getUserId()) || // match full e-mail
-                  id.email.firstOrNull() == '@' && // partial match on e-mail
-                    id.email.length > 1 &&
-                    PGPIdentifier.splitUserId(it.getUserId())
-                      ?.contains(id.email.substring(1), ignoreCase = true) ?: false ||
-                  it
-                    .getUserId() // substring match on full user ID
-                    .contains(id.email, ignoreCase = true)
-              }
-        ) {
+        if (matchesIdentifier(certificateOrKey, id)) {
           if (withArmor)
             return@runCatching PGPKey(certificateOrKey.toAsciiArmoredString().toByteArray())
           else return@runCatching key
@@ -168,6 +153,56 @@ public class PGPKeyManager @Inject constructor(filesDir: String) :
 
       throw KeyNotFoundException("$id")
     }
+
+  /**
+   * Resolves multiple identifiers while reading and parsing each key file only once.
+   *
+   * Unresolved identifiers map to null, matching the value returned by [Result.get] when
+   * [getKeyById] fails. The order of key files and first-match behavior are preserved.
+   */
+  public fun getKeysByIds(
+    identifiers: List<PGPIdentifier>
+  ): Result<Map<PGPIdentifier, PGPKey?>, Throwable> = runCatching {
+    if (identifiers.isEmpty()) return@runCatching emptyMap()
+    if (!keyDirExists()) throw KeyDirectoryUnavailableException
+    val keyFiles = keyDir.listFiles()
+    if (keyFiles.isNullOrEmpty()) return@runCatching identifiers.associateWith { null }
+
+    val keys = keyFiles.map { file -> PGPKey(file.readBytes()) }
+    val unresolved = identifiers.toMutableSet()
+    val resolved = mutableMapOf<PGPIdentifier, PGPKey?>()
+    for (key in keys) {
+      if (unresolved.isEmpty()) break
+      val certificateOrKey = tryParseCertificateOrKey(key) ?: continue
+      val matches = unresolved.filter { id -> matchesIdentifier(certificateOrKey, id) }
+      matches.forEach { id ->
+        resolved[id] = key
+        unresolved.remove(id)
+      }
+    }
+    unresolved.forEach { id -> resolved[id] = null }
+    identifiers.associateWith { id -> resolved[id] }
+  }
+
+  private fun matchesIdentifier(
+    certificateOrKey: OpenPGPCertificate,
+    id: PGPIdentifier,
+  ): Boolean =
+    id is KeyId && certificateOrKey.getAllKeyIdentifiers().any { id.id == it.getKeyId() } ||
+      id is PGPIdentifier.Fingerprint && KeyUtils.tryGetFingerprint(certificateOrKey) == id ||
+      id is PGPIdentifier.UserId &&
+        certificateOrKey.getAllUserIds().any {
+          // see `info gnupg` -> Specify a User ID
+          id.email == it.getUserId() || // match full user ID
+            id.email == PGPIdentifier.splitUserId(it.getUserId()) || // match full e-mail
+            id.email.firstOrNull() == '@' && // partial match on e-mail
+              id.email.length > 1 &&
+              PGPIdentifier.splitUserId(it.getUserId())
+                ?.contains(id.email.substring(1), ignoreCase = true) ?: false ||
+            it
+              .getUserId() // substring match on full User ID
+              .contains(id.email, ignoreCase = true)
+        }
 
   /** @see KeyManager.getAllKeys */
   override fun getAllKeys(): Result<List<PGPKey>, Throwable> = runCatching {

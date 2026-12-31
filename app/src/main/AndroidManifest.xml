@@ -65,7 +65,7 @@
       android:exported="true" />
 
     <activity
-      android:name=".ui.crypto.PassSecretsMapUnlockActivity"
+      android:name=".ui.crypto.ObscureUnlockActivity"
       android:excludeFromRecents="true"
       android:exported="false"
       android:theme="@style/NoBackgroundThemeM3" />

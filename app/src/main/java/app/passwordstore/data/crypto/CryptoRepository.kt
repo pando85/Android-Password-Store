@@ -121,17 +121,43 @@ constructor(
     pgpCryptoHandler.unlockJcaAuthKeyPair(key, passphrase).getOrThrow()
   }
 
+  /**
+   * Resolves all keys needed by a decryption pass before processing multiple messages.
+   * A missing individual key is represented by null, as in [decrypt].
+   */
+  suspend fun resolveDecryptionKeys(
+    passphrases: Map<String, CharArray?>,
+    identities: List<PGPIdentifier>,
+  ): Map<PGPIdentifier, PGPKey?> {
+    val identifiers =
+      if (passphrases.keys.first() == "") {
+        identities
+      } else {
+        passphrases.keys.map { id ->
+          requireNotNull(PGPIdentifier.fromString(id)) {
+            "Error while parsing cached PGP identifier \"$id\""
+          }
+        }
+      }
+    return withContext(dispatcherProvider.io()) {
+      pgpKeyManager.getKeysByIds(identifiers).get() ?: identifiers.associateWith { null }
+    }
+  }
+
   suspend fun decrypt(
     passphrases: Map<String, CharArray?>,
     identities: List<PGPIdentifier>,
     encryptedMessage: ByteArrayInputStream,
     message: ByteArrayOutputStream,
+    resolvedKeys: Map<PGPIdentifier, PGPKey?>? = null,
   ) = run {
     if (passphrases.keys.first() == "") {
       identities.mapUntil({ it.second.isOk }) { id ->
         encryptedMessage.reset()
         message.reset()
-        val key = withContext(dispatcherProvider.io()) { pgpKeyManager.getKeyById(id).get() }
+        val key =
+          if (resolvedKeys != null) resolvedKeys[id]
+          else withContext(dispatcherProvider.io()) { pgpKeyManager.getKeyById(id).get() }
         val decryptionOptions = PGPDecryptOptions.Builder().build()
         val result =
           withContext(dispatcherProvider.default()) {
@@ -151,8 +177,10 @@ constructor(
         encryptedMessage.reset()
         message.reset()
         val pgpId = PGPIdentifier.fromString(id)
-        requireNotNull(pgpId) { "Error while parsing cached PGP identifier \"${id}\"" }
-        val key = withContext(dispatcherProvider.io()) { pgpKeyManager.getKeyById(pgpId).get() }
+        requireNotNull(pgpId) { "Error while parsing cached PGP identifier \"$id\"" }
+        val key =
+          if (resolvedKeys != null) resolvedKeys[pgpId]
+          else withContext(dispatcherProvider.io()) { pgpKeyManager.getKeyById(pgpId).get() }
         val decryptionOptions = PGPDecryptOptions.Builder().build()
         val result =
           withContext(dispatcherProvider.default()) {
@@ -192,7 +220,12 @@ constructor(
     withContext(dispatcherProvider.io()) {
       val keys =
         if (openPgpProviderRepository.hasSelectedProvider()) {
-          openPgpProviderRepository.resolvedPublicKeysFor(identities).orEmpty()
+          // ensurePublicKeys() must resolve the selected provider's current certificates before
+          // encryption. Never turn a missing hand-off into an empty key list: that hides a
+          // provider-resolution failure and lets the crypto layer report a misleading error.
+          requireNotNull(openPgpProviderRepository.resolvedPublicKeysFor(identities)) {
+            "OpenPGP provider certificates were not resolved before encryption"
+          }
         } else {
           // get primary key IDs in order to identify and avoid duplicate keys
           val primaryKeyIds =

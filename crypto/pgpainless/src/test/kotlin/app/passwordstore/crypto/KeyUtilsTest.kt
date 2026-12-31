@@ -8,6 +8,7 @@ package app.passwordstore.crypto
 import app.passwordstore.crypto.KeyUtils.isKeyUsable
 import app.passwordstore.crypto.KeyUtils.isSecretKey
 import app.passwordstore.crypto.KeyUtils.parseAllCertificatesOrKeys
+import app.passwordstore.crypto.KeyUtils.tryGetFingerprint
 import app.passwordstore.crypto.KeyUtils.tryGetKeyId
 import app.passwordstore.crypto.KeyUtils.tryParseCertificateOrKey
 import app.passwordstore.crypto.TestUtils.AllKeys
@@ -29,6 +30,10 @@ class KeyUtilsTest {
     assertNotNull(openPgpKey)
     assertIs<OpenPGPKey>(openPgpKey)
     assertTrue(openPgpKey.isSecretKey())
+    val fingerprint = tryGetFingerprint(key)
+    assertNotNull(fingerprint)
+    assertEquals(40, fingerprint.value.length)
+    assertEquals(fingerprint, PGPIdentifier.fromString(fingerprint.value))
     val keyId = tryGetKeyId(key)
     assertNotNull(keyId)
     assertIs<PGPIdentifier.KeyId>(keyId)

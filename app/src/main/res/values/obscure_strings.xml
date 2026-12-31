@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="obscure_move_crosses_identity">This move crosses a .gpg-id boundary. Move a single password by editing it and selecting the destination so it can be re-encrypted.</string>
+  <string name="obscure_identity_marker_protected">The .gpg-id of an obscured identity with entries cannot be moved or deleted on its own.</string>
+</resources>

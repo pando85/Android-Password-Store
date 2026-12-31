@@ -25,7 +25,7 @@ import androidx.recyclerview.widget.RecyclerView
 import app.passwordstore.data.password.PasswordItem
 import app.passwordstore.data.repo.PasswordRepository
 import app.passwordstore.injection.prefs.SettingsPreferences
-import app.passwordstore.passsecrets.PassSecretsMapStore
+import app.passwordstore.obscure.ObscureStore
 import app.passwordstore.util.autofill.AutofillPreferences
 import app.passwordstore.util.checkMainThread
 import app.passwordstore.util.coroutines.DispatcherProvider
@@ -40,6 +40,7 @@ import java.text.Collator
 import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,8 +67,7 @@ private fun File.toPasswordItem(): PasswordItem {
         name,
         this,
         root,
-        PassSecretsMapStore.mappedName(this, root),
-        PassSecretsMapStore.aliases(this, root),
+        ObscureStore.name(this, root),
       )
     else PasswordItem.newOtherItem(name, this, root)
   } else PasswordItem.newCategory(name, this, root)
@@ -280,7 +280,6 @@ constructor(
       .flowOn(dispatcherProvider.io())
 
   private fun shouldTake(file: File): Boolean {
-    if (PassSecretsMapStore.isMetadataFile(file)) return false
     return with(file) {
       if (showHiddenContents) {
         return@with !file.name.startsWith(".git")
@@ -419,9 +418,7 @@ private object PasswordItemDiffCallback : DiffUtil.ItemCallback<PasswordItem>() 
 
   @SuppressLint("DiffUtilEquals")
   override fun areContentsTheSame(oldItem: PasswordItem, newItem: PasswordItem) =
-    oldItem.file == newItem.file &&
-      oldItem.mappedName == newItem.mappedName &&
-      oldItem.aliases == newItem.aliases
+    oldItem.file == newItem.file && oldItem.mappedName == newItem.mappedName
 }
 
 open class SearchableRepositoryAdapter<T : RecyclerView.ViewHolder>(
@@ -432,6 +429,8 @@ open class SearchableRepositoryAdapter<T : RecyclerView.ViewHolder>(
   private val viewHolderBinder:
     suspend T.(item: PasswordItem, dispatcherProvider: DispatcherProvider) -> Unit,
 ) : ListAdapter<PasswordItem, T>(PasswordItemDiffCallback), PopupTextProvider {
+
+  private val bindingJobs = mutableMapOf<T, Job>()
 
   fun <T : ItemDetailsLookup<String>> makeSelectable(
     recyclerView: RecyclerView,
@@ -510,16 +509,23 @@ open class SearchableRepositoryAdapter<T : RecyclerView.ViewHolder>(
 
   final override fun onBindViewHolder(holder: T, position: Int) {
     val item = getItem(position)
+    bindingJobs.remove(holder)?.cancel()
     holder.apply {
-      coroutineScope.launch(dispatcherProvider.mainImmediate()) {
-        viewHolderBinder.invoke(holder, item, dispatcherProvider)
-      }
+      bindingJobs[holder] =
+        coroutineScope.launch(dispatcherProvider.mainImmediate()) {
+          viewHolderBinder.invoke(holder, item, dispatcherProvider)
+        }
       selectionTracker?.let { itemView.isSelected = it.isSelected(item.stableId) }
       itemView.setOnClickListener {
         // Do not emit custom click events while the user is selecting items.
         if (selectionTracker?.hasSelection() != true) onItemClickedListener?.invoke(holder, item)
       }
     }
+  }
+
+  final override fun onViewRecycled(holder: T) {
+    bindingJobs.remove(holder)?.cancel()
+    super.onViewRecycled(holder)
   }
 
   final override fun getPopupText(view: View, position: Int): String {

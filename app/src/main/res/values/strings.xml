@@ -80,6 +80,7 @@
   <string name="crypto_name_hint">Name</string>
   <string name="crypto_username_hint">Username</string>
   <string name="crypto_filename_hint">File name</string>
+  <string name="crypto_service_hint">Service</string>
   <string name="crypto_filename_default" translatable="false">password</string>
   <string name="crypto_pass_label">Password</string>
   <string name="crypto_extra_label">Extra content</string>
@@ -167,6 +168,12 @@
   <string name="pref_openpgp_provider_internal">Internal key manager</string>
   <string name="openpgp_provider_interaction_failed">The OpenPGP provider interaction could not be completed.</string>
   <string name="openpgp_provider_operation_failed">External OpenPGP provider operation failed: %1$s</string>
+  <string name="openpgp_provider_add_identity_title">Add external OpenPGP identity</string>
+  <string name="openpgp_provider_identity_hint">Email or OpenPGP user ID</string>
+  <string name="openpgp_provider_invalid_identity">Enter a valid OpenPGP user ID or email address.</string>
+  <string name="openpgp_provider_identity_added">Added provider identity: %1$s</string>
+  <string name="openpgp_provider_remove_identity_title">Remove external identity</string>
+  <string name="openpgp_provider_identity_removed">Removed provider identity: %1$s</string>
   <string name="pref_pgp_ascii_armor_title">Encrypt in ASCII armor mode</string>
   <string name="pref_pgp_key_manager_export">Backup/Export</string>
   <string name="pref_pgp_key_manager_export_public">Export public key</string>
@@ -414,6 +421,13 @@
 
   <!-- Onboarding flow -->
   <string name="let_s_go">Let\'s Go</string>
+  <string name="openpgp_setup_title">Choose your OpenPGP backend</string>
+  <string name="openpgp_setup_message">Password Store can manage private keys internally or delegate decryption to a compatible OpenPGP provider installed on your device. You can change this later in Settings.</string>
+  <string name="openpgp_setup_internal">Use internal key manager</string>
+  <string name="openpgp_setup_external">Choose external provider</string>
+  <string name="openpgp_setup_later">Configure later</string>
+  <string name="openpgp_setup_no_providers">No compatible OpenPGP providers were found on this device.</string>
+  <string name="openpgp_setup_selection_error">The selected OpenPGP provider could not be configured: %1$s</string>
   <string name="select_n_repository_type">Select \nRepository Type</string>
   <string name="select_repo_type_text">Select if you want to create a local repo or clone a remote repo.</string>
   <string name="clone_remote_repo">Clone Remote Repo</string>

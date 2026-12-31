@@ -18,6 +18,7 @@ import androidx.lifecycle.lifecycleScope
 import app.passwordstore.R
 import app.passwordstore.data.repo.PasswordRepository
 import app.passwordstore.databinding.FolderDialogFragmentBinding
+import app.passwordstore.obscure.ObscureStore
 import app.passwordstore.ui.folderselect.SelectFolderActivity
 import app.passwordstore.ui.passwords.PasswordStore
 import app.passwordstore.ui.pgp.PGPKeyListActivity
@@ -111,7 +112,7 @@ class FolderCreationDialogFragment : DialogFragment() {
         lifecycleScope.launch {
           withContext(dispatcherProvider.io()) {
             val gpgIdentifierFile = newFolder.resolve(".gpg-id")
-            gpgIdentifierFile.writeText(selectedKeyId + "\n")
+            ObscureStore.writeGpgId(gpgIdentifierFile, selectedKeyId)
             val parent =
               requireNotNull(gpgIdentifierFile.parent) { "The parent path must not be null" }
             val repoPath = PasswordRepository.getRepositoryDirectory().absolutePath

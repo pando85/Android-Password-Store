@@ -59,6 +59,20 @@ public object KeyUtils {
   }
     .getOr(emptyList())
 
+  /** Returns the complete primary-key fingerprint without reducing it to a 64-bit key ID. */
+  public fun tryGetFingerprint(key: PGPKey): PGPIdentifier.Fingerprint? =
+    tryParseCertificateOrKey(key)?.let { tryGetFingerprint(it) }
+
+  /** Returns the complete primary-key fingerprint from an OpenPGP certificate. */
+  public fun tryGetFingerprint(
+    cert: OpenPGPCertificate
+  ): PGPIdentifier.Fingerprint =
+    cert.getPrimaryKey()
+      .getPGPPublicKey()
+      .getFingerprint()
+      .joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
+      .let { fingerprint -> PGPIdentifier.Fingerprint(fingerprint) }
+
   /**
    * Parses an [OpenPGPPrimaryKey] from the given [PGPKey] and calculates its long primary key ID
    */

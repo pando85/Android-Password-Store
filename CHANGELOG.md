@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file
 
 ## [Unreleased]
 
+### Changed
+
+- Pass-Secrets support now follows the obscured identity format (`# obscure` in `.gpg-id`, `service:` line in each entry). The `.secrets.gpg` map and `.mask.gpg` aliases are no longer read
+
 ## [1.30.1] - 2026-12-28
 
 ### Changed
